@@ -69,8 +69,8 @@ internal sealed class AccountEmailSender(
         catch (Exception exception)
 #pragma warning restore CA1031
         {
-            // 刻意不記錄收件信箱以外的可識別內容；連結／token 不入錯誤日誌。
-            logger.LogError(exception, "Failed to send {Purpose} email to {ToEmail}", purpose, toEmail);
+            // 刻意不記錄任何 PII（收件信箱／連結／token 皆不入日誌）；僅記錄用途以利排查，與全站「日誌不含 PII」原則一致。
+            logger.LogError(exception, "Failed to send {Purpose} email.", purpose);
         }
     }
 }
