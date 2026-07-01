@@ -20,7 +20,7 @@ internal sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmai
 
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken)
     {
-        var mime = new MimeMessage();
+        using var mime = new MimeMessage();
         mime.From.Add(new MailboxAddress(_options.FromName, _options.FromAddress));
         mime.To.Add(MailboxAddress.Parse(message.ToEmail));
         mime.Subject = message.Subject;

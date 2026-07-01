@@ -33,13 +33,11 @@ public static class ObservabilityServiceCollectionExtensions
             ?? new ObservabilitySettings();
 
         Uri? otlpEndpoint = null;
-        if (!string.IsNullOrWhiteSpace(settings.OtlpEndpoint))
+        if (!string.IsNullOrWhiteSpace(settings.OtlpEndpoint)
+            && !Uri.TryCreate(settings.OtlpEndpoint, UriKind.Absolute, out otlpEndpoint))
         {
-            if (!Uri.TryCreate(settings.OtlpEndpoint, UriKind.Absolute, out otlpEndpoint))
-            {
-                throw new InvalidOperationException(
-                    $"Observability:OtlpEndpoint is not a valid absolute URI: '{settings.OtlpEndpoint}'.");
-            }
+            throw new InvalidOperationException(
+                $"Observability:OtlpEndpoint is not a valid absolute URI: '{settings.OtlpEndpoint}'.");
         }
 
         services.AddOpenTelemetry()
