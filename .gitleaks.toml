@@ -1,0 +1,19 @@
+# AuthStarter gitleaks 設定。
+#
+# 沿用 gitleaks 預設規則集（偵測雲端金鑰、private key、高熵密鑰等），並把「範例檔的佔位機密」
+# 加入 allowlist——避免 .env.example 的 REPLACE_WITH_… 佔位值讓 CI 的機密掃描 gate 假性失敗。
+# 真實機密一律走 .env（已 gitignore）或 secrets manager，永不進版控；曾誤 commit 的一律輪替。
+title = "AuthStarter gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "範例檔的佔位機密（非真實機密）"
+paths = [
+  '''(^|/)\.env\.example$''',
+]
+regexes = [
+  '''REPLACE_WITH_[A-Z0-9_]+''',
+  '''change-me-in-real-life''',
+]

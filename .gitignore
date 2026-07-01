@@ -1,0 +1,40 @@
+# Build output
+bin/
+obj/
+out/
+artifacts/
+*.user
+*.suo
+.vs/
+
+# Rider / VS Code
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Test / coverage
+[Tt]est[Rr]esults/
+coverage/
+*.coverage
+*.trx
+*.cobertura.xml
+
+# Secrets — NEVER commit real secrets
+.env
+*.env
+!.env.example
+secrets.json
+appsettings.*.local.json
+
+# 面試準備稿 — 私人小抄，絕不上傳
+INTERVIEW.md
+
+# OS noise
+Thumbs.db
+.DS_Store
+
+# EF Core
+*.dbmdl
+
+# Husky
+!.husky/

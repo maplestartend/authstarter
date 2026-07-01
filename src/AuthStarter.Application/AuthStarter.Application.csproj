@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Use-case layer: handlers, port interfaces, DTOs, validators, hand-rolled dispatcher. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\AuthStarter.Domain\AuthStarter.Domain.csproj" />
+  </ItemGroup>
+
+  <!-- Handlers and validators are internal (only the dispatcher / ValidationFilter resolve them);
+       the unit-test project instantiates them directly via InternalsVisibleTo. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="AuthStarter.Application.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ErrorOr" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+</Project>

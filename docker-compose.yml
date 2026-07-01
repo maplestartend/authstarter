@@ -1,0 +1,85 @@
+name: authstarter
+
+# 本機開發堆疊：API + Postgres + pgAdmin。機密一律走 .env（${VAR:?...} 缺漏即 fail，不內嵌明文）。
+# 正式環境不使用本檔（改用 K8s/Helm + migration bundle gated 部署，見 README 部署章節）。
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-authstarter}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-in-real-life}
+      POSTGRES_DB: ${POSTGRES_DB:-authstarter}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-authstarter} -d ${POSTGRES_DB:-authstarter}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-0.0.0-dev}
+        VCS_REF: ${VCS_REF:-local}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-authstarter};Username=${POSTGRES_USER:-authstarter};Password=${POSTGRES_PASSWORD:-change-me-in-real-life}"
+      Jwt__Issuer: ${Jwt__Issuer:-https://authstarter.local}
+      Jwt__Audience: ${Jwt__Audience:-authstarter.api}
+      Jwt__SigningKey: ${Jwt__SigningKey:?set Jwt__SigningKey in .env}
+      Crypto__ActiveKeyId: ${Crypto__ActiveKeyId:-k1}
+      Crypto__Keys__k1: ${Crypto__Keys__k1:?set Crypto__Keys__k1 in .env}
+      Crypto__BlindIndexKey: ${Crypto__BlindIndexKey:?set Crypto__BlindIndexKey in .env}
+    ports:
+      - "8080:8080"
+    # Chiseled 無 shell：用隨映像發佈的自包含探針（exec form，非 CMD-SHELL）檢查就緒端點。
+    healthcheck:
+      test: ["CMD", "dotnet", "/app/healthcheck/healthcheck.dll"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # 執行期硬化：禁止提權、丟棄所有 Linux capability（.NET 監聽非特權埠 8080，毋須任何 cap）。
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          # 記憶體上限須容納「常駐基線(~150MiB) + N×Argon2id(每次密碼雜湊 m=64MiB)」。512M 在數個
+          # 併發登入/註冊時會被 Argon2 擊穿而觸發 cgroup OOM-kill→反覆重啟；1G 約可容納 10 併發雜湊。
+          # 正式環境應依預期併發調整，並考慮在密碼雜湊路徑加全域併發閘（限同時進行的 Argon2 數）。
+          memory: 1G
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    restart: unless-stopped
+    depends_on:
+      - postgres
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@authstarter.local}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports:
+      - "5050:80"
+
+volumes:
+  pgdata:
