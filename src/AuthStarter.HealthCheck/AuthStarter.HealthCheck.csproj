@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 容器健康探針：chiseled 執行期映像沒有 shell 或 curl，無法用傳統的 shell 式 HEALTHCHECK。
+       這個自包含的小型 console 程式改用映像內既有的 dotnet 主機執行，對應用就緒端點發 HTTP 請求。
+       由 Dockerfile 的 HEALTHCHECK 與 docker-compose 的 healthcheck 共用呼叫。零套件相依（只用 BCL）。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>healthcheck</AssemblyName>
+    <RootNamespace>AuthStarter.HealthCheck</RootNamespace>
+  </PropertyGroup>
+
+</Project>

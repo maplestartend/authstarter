@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Adapters: EF Core persistence, Identity store, crypto, JWT/refresh services, email. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\AuthStarter.Application\AuthStarter.Application.csproj" />
+  </ItemGroup>
+
+  <!-- Identity 的 token providers（DataProtectorTokenProvider）與 M8c 的 SignInManager/passkey 位於
+       ASP.NET Core 共享框架（Microsoft.AspNetCore.Identity）。Infrastructure 作為介面卡層相依此框架是
+       刻意取捨——Domain/Application 核心維持純淨；JWT bearer「驗章」仍留在 Api 組合根。
+       此 FrameworkReference 也涵蓋 Data Protection，故不需另外的 Microsoft.AspNetCore.DataProtection 套件。 -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <!-- Internals (crypto adapters, token services, cleanup helper) stay internal; the test
+       projects exercise them directly rather than only through the public DI surface. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="AuthStarter.Infrastructure.UnitTests" />
+    <InternalsVisibleTo Include="AuthStarter.Infrastructure.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />
+    <PackageReference Include="Konscious.Security.Cryptography.Argon2" />
+    <PackageReference Include="MailKit" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <!-- Microsoft.Extensions.Diagnostics.HealthChecks / Hosting.Abstractions / Options.ConfigurationExtensions
+         皆由 FrameworkReference Microsoft.AspNetCore.App 提供，故移除明確套件參考（NU1510）。 -->
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,33 @@
+<Project>
+
+  <!-- Shared MSBuild settings for every project in the solution. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Quality gates: warnings are errors so problems surface at build time. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- Doc file ON so IDE0005 (unused usings) is enforced at build; CS1591 (missing XML
+         comment) suppressed so we don't have to document every public member. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+
+    <!-- Deterministic, reproducible builds. -->
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <InvariantGlobalization>true</InvariantGlobalization>
+
+    <!-- NuGet lockfile：把完整相依樹（含傳遞相依的精確版本與雜湊）釘進 packages.lock.json，
+         讓還原位元級可重現。Dockerfile 與 CI 以「locked 模式」還原（restore 旗標 locked-mode）；
+         改動套件後需重新還原以更新 lockfile，CI 的 locked 還原會擋下未同步的 lockfile。 -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+</Project>

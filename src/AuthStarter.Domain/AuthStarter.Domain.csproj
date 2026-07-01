@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Core domain: entities and value objects. No framework/infra dependencies. -->
+  <!-- TargetFramework / Nullable / ImplicitUsings come from Directory.Build.props. -->
+
+</Project>

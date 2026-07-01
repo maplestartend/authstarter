@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AuthStarter.Api/AuthStarter.Api.csproj" />
+    <Project Path="src/AuthStarter.Application/AuthStarter.Application.csproj" />
+    <Project Path="src/AuthStarter.Domain/AuthStarter.Domain.csproj" />
+    <Project Path="src/AuthStarter.HealthCheck/AuthStarter.HealthCheck.csproj" />
+    <Project Path="src/AuthStarter.Infrastructure/AuthStarter.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AuthStarter.Api.IntegrationTests/AuthStarter.Api.IntegrationTests.csproj" />
+    <Project Path="tests/AuthStarter.Application.UnitTests/AuthStarter.Application.UnitTests.csproj" />
+    <Project Path="tests/AuthStarter.Domain.UnitTests/AuthStarter.Domain.UnitTests.csproj" />
+    <Project Path="tests/AuthStarter.Infrastructure.IntegrationTests/AuthStarter.Infrastructure.IntegrationTests.csproj" />
+    <Project Path="tests/AuthStarter.Infrastructure.UnitTests/AuthStarter.Infrastructure.UnitTests.csproj" />
+  </Folder>
+</Solution>

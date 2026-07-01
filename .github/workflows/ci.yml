@@ -1,0 +1,169 @@
+name: CI
+
+# 觸發：推 main 與對 main 的 PR。階段 fail-fast、順序為 build → test/gate → scan。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 最小權限：頂層唯讀；個別 job 只在真正需要時逐項加寫權限（GITHUB_TOKEN 預設寬鬆，必須收緊）。
+permissions:
+  contents: read
+
+# PR 取消過時執行省資源；push 到 main 不取消（避免半途中斷 main 的驗證）。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+
+jobs:
+  build:
+    name: Build (Release, locked restore)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      # 鎖定還原：lockfile 與 csproj 不一致即報錯（可重現、防相依漂移）。
+      - name: Restore (locked)
+        run: dotnet restore AuthStarter.slnx --locked-mode
+      - name: Build
+        run: dotnet build AuthStarter.slnx -c Release --no-restore
+
+  test:
+    name: Tests + coverage gate (Testcontainers)
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      # reportgenerator（覆蓋率合併）與 dotnet-ef 為 local tools。
+      - name: Restore tools
+        run: dotnet tool restore
+      # 逐專案跑全部測試（避開 .slnx 聚合偶發 exit 5）+ 合併報告 + ratchet 覆蓋率 gate。
+      # ubuntu runner 內建 Docker，整合測試以 Testcontainers 自啟 postgres:17。
+      - name: Tests + coverage ratchet gate
+        run: bash scripts/coverage.sh
+        env:
+          COVERAGE_CONFIG: Release
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage-report
+          path: artifacts/coverage/report
+          retention-days: 7
+
+  image-scan:
+    name: Build image + Trivy scan
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: read
+      security-events: write # 上傳 SARIF 到 Security 分頁
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      # build-once：CI 建出唯一映像供掃描；正式部署應 promote 同一 digest（見 README）。
+      - name: Build image
+        # IMAGE_SOURCE 由 GitHub context 自動帶入真實 repo URL（OCI provenance 標籤毋須寫死）。
+        run: >-
+          docker build -t authstarter-api:${{ github.sha }}
+          --build-arg VCS_REF=${{ github.sha }}
+          --build-arg IMAGE_SOURCE=${{ github.server_url }}/${{ github.repository }}
+          .
+      - name: Trivy vulnerability scan (gate on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: authstarter-api:${{ github.sha }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Upload Trivy SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@c35d1b164463ee62a100735382aaaa525c5d3496 # v3 (codeql-bundle-v2.25.6)
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-image
+
+  dependency-review:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Dependency review (block high-severity & disallowed licenses)
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+
+  gitleaks:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # gitleaks-action v3 預設在 PR 貼機密外洩 inline review comment，需此寫權限；push 事件無 PR 不觸發、無副作用
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0 # 掃描完整歷史，揪出曾經 commit 過的機密
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # GITLEAKS_LICENSE 只有 organization 帳號需要；個人與 public repo 免費。
+
+  migration-bundle:
+    name: EF migration bundle (gated deploy artifact)
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - name: Restore tools
+        run: dotnet tool restore
+      # 正式環境「不」在啟動時 migrate（多副本會競爭半套 schema）；改用這個獨立、可審核、
+      # 可 gated 的 self-contained bundle，在部署流程的受控步驟執行。
+      - name: Produce migration bundle (self-contained, linux-x64)
+        run: |
+          dotnet restore AuthStarter.slnx --locked-mode
+          dotnet ef migrations bundle \
+            --project src/AuthStarter.Infrastructure \
+            --startup-project src/AuthStarter.Api \
+            --configuration Release \
+            --self-contained -r linux-x64 \
+            --output artifacts/migrate/efbundle --force
+      - name: Upload migration bundle
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: migration-bundle
+          path: artifacts/migrate/
+          retention-days: 30

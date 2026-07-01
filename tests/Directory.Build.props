@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- Layer ON TOP of the repo-root Directory.Build.props (MSBuild stops at the nearest
+       one, so we import the parent explicitly), then apply test-only relaxations. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- Test method names use Given_When_Then underscores by convention. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,25 @@
+# Keep the build context tiny and secret-free.
+**/bin/
+**/obj/
+**/out/
+artifacts/
+.git/
+.github/
+.vs/
+.vscode/
+.idea/
+.husky/
+tests/
+**/*.user
+**/TestResults/
+coverage/
+*.md
+!README.md
+.env
+*.env
+docker-compose*.yml
+Dockerfile*
+.dockerignore
+.gitignore
+# 注意：.editorconfig 必須進 build context——它把本專案的 analyzer 規則（CA1848/CA1859/CA1861…）
+# 與 EF migrations 的 generated_code 豁免調校到位；少了它，TreatWarningsAsErrors 會讓 publish 失敗。
