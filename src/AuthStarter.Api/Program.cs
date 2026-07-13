@@ -3,6 +3,8 @@ using System.Text.Json.Serialization;
 using AuthStarter.Api.Authorization;
 using AuthStarter.Api.Common.Auth;
 using AuthStarter.Api.Common.Cors;
+using AuthStarter.Api.Common.Demo;
+using AuthStarter.Api.Common.Docs;
 using AuthStarter.Api.Common.Errors;
 using AuthStarter.Api.Common.Filters;
 using AuthStarter.Api.Common.Http;
@@ -113,11 +115,22 @@ try
         // 僅限開發環境的便利做法：在啟動時將 schema 更新到最新。正式環境則改為執行受控的
         // migration bundle（多個複本不應在啟動時競爭 Database.Migrate）。
         await app.Services.MigrateDatabaseAsync();
+    }
 
+    // OpenAPI + Scalar：Development 一律開啟；非 Development 預設關閉，僅在 Docs:Enabled=true 時開啟
+    // （公開 demo 用的選配旗標——文件不含機密，端點本身唯讀，但預設仍不曝露）。
+    var docsSettings = app.Configuration.GetSection(DocsSettings.SectionName).Get<DocsSettings>()
+        ?? new DocsSettings();
+    if (app.Environment.IsDevelopment() || docsSettings.Enabled)
+    {
         app.MapOpenApi();                       // /openapi/v1.json
         app.MapScalarApiReference(options =>    // /scalar/v1
             options.WithTitle("AuthStarter API"));
     }
+
+    // 選配的 demo seed 帳號（Demo:SeedUser，預設停用）：啟用時冪等地建立一個信箱已確認的示範帳號，
+    // 供公開 demo 直接登入。走既有的 UserManager 建立路徑（Argon2id、Identity 密碼政策皆沿用）。
+    await app.Services.SeedDemoUserAsync();
 
     if (!app.Environment.IsDevelopment())
     {
@@ -128,6 +141,18 @@ try
     }
 
     app.UseHttpsRedirection();
+
+    // 同源 demo UI（Demo:Ui:Enabled，預設 false＝不掛任何靜態檔案 middleware，行為與純 API 完全一致）：
+    // 啟用時從 wwwroot/ 供應零建置的單頁示範介面（註冊／登入／2FA／passkey／加密筆記）。放在 HTTPS 轉址之後、
+    // CORS／限流／驗章之前——靜態資產無需（也不應消耗）認證與限流資源。UI 必須與 API 同源：passkey 的
+    // WebAuthn challenge 暫存在 Data Protection cookie，而 CORS 刻意不允許 credentials，跨網域 SPA 做不到。
+    var demoUiSettings = app.Configuration.GetSection(DemoUiSettings.SectionName).Get<DemoUiSettings>()
+        ?? new DemoUiSettings();
+    if (demoUiSettings.Enabled)
+    {
+        app.UseDefaultFiles();  // "/" → wwwroot/index.html
+        app.UseStaticFiles();
+    }
 
     // CORS 在限流／驗章之前：跨來源的預檢（OPTIONS）需先被回應；具名原則由設定的白名單來源控制。
     app.UseCors(AppCorsServiceCollectionExtensions.PolicyName);
@@ -140,6 +165,15 @@ try
     app.UseAuthorization();
 
     app.MapControllers();
+
+    if (demoUiSettings.Enabled)
+    {
+        // 信件連結（App:EmailConfirmationPath / PasswordResetPath）落地的兩條 UI 路徑 fallback 到同一頁，
+        // 讓「點信中連結 → 完成確認／重設」在 demo UI 內走完。MapFallback 為最低優先序端點，
+        // 不影響任何 controller／健康檢查路由；也刻意「不」做 SPA 式的 catch-all（未知路徑仍回 404）。
+        app.MapFallbackToFile("/confirm-email", "index.html");
+        app.MapFallbackToFile("/reset-password", "index.html");
+    }
 
     // Liveness = 程序已啟動（不檢查相依項目）。Readiness = 相依項目（例如 Postgres）可正常連線。
     app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
