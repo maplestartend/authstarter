@@ -18,6 +18,34 @@
 
 ---
 
+## 🎮 Live Demo
+
+> **URL:** _to be updated after deployment_ (placeholder: `https://authstarter-api.onrender.com`) —
+> deployed from [`render.yaml`](./render.yaml) following [`docs/deployment-render.md`](./docs/deployment-render.md).
+
+- **Demo UI** — the root URL **`/`** serves a hand-written, same-origin demo console
+  (opt-in `Demo__Ui__Enabled` flag; zero build step, zero CDN): register → confirm → sign in,
+  watch the access-token countdown and **refresh-token rotation**, enroll **TOTP 2FA** from a QR code,
+  register a **passkey and sign in passwordless** (WebAuthn — the reason the UI is served by the API
+  itself: the challenge lives in a same-origin cookie), and create **AES-256-GCM-encrypted notes**.
+- **Demo account** — the deployment seeds a confirmed, ready-to-log-in demo user
+  (`Demo__SeedUser__*` flags): **Email / Password:** _to be updated after deployment_.
+  You can also register your own account — confirmation emails are sent for real.
+- **Interactive API docs** — Scalar UI at **`/scalar/v1`** (OpenAPI 3.1 at `/openapi/v1.json`),
+  enabled in production via the opt-in `Docs__Enabled` flag.
+- **30-second tour:** open **`/`** → sign in with the demo account (or register your own) →
+  press **Refresh tokens** and watch the refresh token rotate → enable **TOTP 2FA** (scan the QR,
+  login turns two-stage) → register a **passkey**, sign out and sign back in passwordless →
+  create an **encrypted note**. Prefer raw HTTP? Everything is also in **`/scalar/v1`**.
+- ⏳ **Free-tier cold start:** the instance sleeps after ~15 min of inactivity — the **first request can
+  take up to a minute** while it wakes. Subsequent requests are fast.
+
+| Sign in (passkey-first) | TOTP 2FA enrollment |
+|---|---|
+| ![Demo UI sign-in view](./docs/screenshots/demo-ui-signin.png) | ![Demo UI dashboard with the otpauth QR](./docs/screenshots/demo-ui-2fa-enroll.png) |
+
+---
+
 ## Table of contents
 
 - [Why this project exists](#why-this-project-exists)
@@ -65,7 +93,7 @@ over‑engineering today.
 | **Crypto** | **Argon2id** hashing (m=64 MiB, t=3, p=1) with transparent rehash + optional pepper, **AES‑256‑GCM** field encryption (AEAD, AAD = column name), **envelope encryption** (DEK selected by embedded `kid`), **HMAC blind index** for searchable ciphertext |
 | **Data** | PostgreSQL 17, EF Core 10 + Npgsql, `citext` emails, client‑generated **UUIDv7** keys, native PG **enum**, `jsonb` + **GIN**, **keyset** pagination, code‑first migrations |
 | **Production‑ready** | RFC 9457 ProblemDetails, FluentValidation, Serilog (compact JSON, header redaction), OpenTelemetry traces/metrics, per‑IP rate limiting, health checks, OpenAPI 3.1 + Scalar |
-| **Quality** | **348 test cases** — xUnit v3 unit tests + **Testcontainers** integration tests on real Postgres (one container/assembly + Respawn), coverage ratchet gate, GitHub Actions CI (CodeQL, Trivy, gitleaks, dependency‑review) |
+| **Quality** | **356 test cases** — xUnit v3 unit tests + **Testcontainers** integration tests on real Postgres (one container/assembly + Respawn), coverage ratchet gate, GitHub Actions CI (CodeQL, Trivy, gitleaks, dependency‑review) |
 
 **2026 supply‑chain awareness** is baked in: this repo deliberately avoids packages that went commercial or had
 sponsorship controversies in 2025 — **MediatR** (→ a ~30‑line hand‑rolled dispatcher), **AutoMapper** (→ flat
@@ -113,7 +141,7 @@ Common tasks:
 
 ```bash
 make build         # dotnet build -c Release
-make test          # all 348 test cases (integration tests need Docker)
+make test          # all 356 test cases (integration tests need Docker)
 make coverage      # collect coverage, merge a report, enforce the ratchet gate
 make migration name=AddSomething   # scaffold an EF migration
 make bundle        # produce the self-contained migration bundle for gated prod deploys
@@ -293,7 +321,8 @@ error and carry `traceId` + `correlationId`. Auth‑family endpoints are rate‑
 
 The complete endpoint reference (every route, status code, request/response shape, the RFC 9457 error model, and a
 copy‑pasteable end‑to‑end curl flow) is in **[`docs/api.md`](./docs/api.md)**. Live, try‑it docs are at
-`/scalar/v1` when running in Development.
+`/scalar/v1` when running in Development — and in production too when the opt‑in `Docs:Enabled` flag is
+on (default off; used by the public demo).
 
 ---
 
@@ -306,7 +335,15 @@ environment / user‑secrets / KMS. Environment variables use the standard `__` 
 
 What **fails fast in production** when missing or wrong: the JWT signing key (must base64‑decode to ≥ 32 bytes), the
 AES DEKs and blind‑index key, an `Email:Provider=Smtp` with no host, an `Email:Provider=Logging` outside Development
-(it would log reset tokens), an out‑of‑range token lifetime, an invalid CORS origin / proxy IP / OTLP URL, and more.
+(it would log reset tokens), an out‑of‑range token lifetime, an invalid CORS origin / proxy IP / OTLP URL, a
+`Demo:SeedUser` enabled without email/password (or with a password below the Identity policy), and more.
+
+Three **opt‑in, default‑off** flags exist for public‑demo deployments (each documented in
+[`.env.example`](./.env.example)): `Docs__Enabled` (OpenAPI + Scalar outside Development),
+`Demo__SeedUser__*` (idempotently seed a confirmed demo account at startup, via the regular
+`UserManager` path — Argon2id and the password policy included), and
+`DataProtection__PersistKeysToDatabase` (persist the key ring to Postgres so restarts don't invalidate
+pending email links / passkey flows).
 
 The full key‑by‑key reference (section, secret?, default, validation, dev‑only flags) and the complete secret + PII
 hygiene story are in **[`docs/configuration.md`](./docs/configuration.md)**.
@@ -315,15 +352,15 @@ hygiene story are in **[`docs/configuration.md`](./docs/configuration.md)**.
 
 ## 🧪 Testing & quality gates
 
-**348 test cases**, shaped as a pyramid:
+**356 test cases**, shaped as a pyramid:
 
 | Project | Cases | Scope | Postgres? |
 |---|---:|---|:-:|
 | `Domain.UnitTests` | 16 | entity / value‑object invariants | — |
 | `Application.UnitTests` | 104 | handlers + validators (NSubstitute only at port boundaries) | — |
-| `Infrastructure.UnitTests` | 110 | crypto, JWT, email adapters | — |
+| `Infrastructure.UnitTests` | 116 | crypto, JWT, email adapters | — |
 | `Infrastructure.IntegrationTests` | 62 | services against **real** Postgres | ✅ |
-| `Api.IntegrationTests` | 56 | full‑pipeline HTTP E2E via `WebApplicationFactory<Program>` | ✅ |
+| `Api.IntegrationTests` | 58 | full‑pipeline HTTP E2E via `WebApplicationFactory<Program>` | ✅ |
 
 - Integration tests use **Testcontainers** (`postgres:17`) — **one container per assembly** (`[assembly:
   AssemblyFixture]`, started + migrated once) with **Respawn** resetting data between tests. Never EF InMemory,
@@ -359,7 +396,9 @@ Test‑infrastructure design, the Respawn/serial‑execution rationale, and the 
   **readiness → `/health/ready`** (Postgres reachable).
 
 The Dockerfile walkthrough, the full CI job graph, branch‑protection required checks, the lockfile gotcha, and
-scaling notes are in **[`docs/deployment.md`](./docs/deployment.md)**.
+scaling notes are in **[`docs/deployment.md`](./docs/deployment.md)**. To spin up the **free public demo**
+(Render + Neon + free SMTP, with the demo‑specific flags and free‑tier Argon2id sizing), follow
+**[`docs/deployment-render.md`](./docs/deployment-render.md)** — the blueprint is [`render.yaml`](./render.yaml).
 
 ---
 

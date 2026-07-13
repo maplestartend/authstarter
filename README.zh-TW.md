@@ -18,6 +18,31 @@
 
 ---
 
+## 🎮 Live Demo
+
+> **網址：**_部署後更新_（佔位：`https://authstarter-api.onrender.com`）——
+> 依 [`docs/deployment-render.md`](./docs/deployment-render.zh-TW.md) 以 [`render.yaml`](./render.yaml) 部署。
+
+- **Demo UI**——根路徑 **`/`** 供應一個手寫的同源示範主控台（選配旗標 `Demo__Ui__Enabled`；
+  零建置、零 CDN）：註冊 → 確認信箱 → 登入、看 access token 倒數與 **refresh token 輪替**、
+  掃 QR 啟用 **TOTP 2FA**、註冊 **passkey 並以它免密碼登入**（WebAuthn——這正是 UI 由 API
+  自己供應的原因：challenge 存在同源 cookie 裡）、建立 **AES-256-GCM 加密筆記**。
+- **Demo 帳號**——部署會 seed 一個信箱已確認、可直接登入的示範帳號（`Demo__SeedUser__*` 旗標）：
+  **Email / 密碼：**_部署後更新_。你也可以自己註冊帳號——確認信是真的會寄出的。
+- **互動式 API 文件**——Scalar UI 在 **`/scalar/v1`**（OpenAPI 3.1 在 `/openapi/v1.json`），
+  正式環境由選配的 `Docs__Enabled` 旗標開啟。
+- **30 秒導覽：**開 **`/`** → 用 demo 帳號登入（或自己註冊）→ 按 **Refresh tokens**、
+  看 refresh token 當場輪替 → 啟用 **TOTP 2FA**（掃 QR，登入變成兩階段）→ 註冊一把
+  **passkey**，登出後免密碼登回來 → 建立一篇**加密筆記**。偏好裸 HTTP？一切也都在 **`/scalar/v1`**。
+- ⏳ **免費層冷啟動：**執行個體閒置約 15 分鐘後會休眠——**第一個請求可能要等最多一分鐘**才會醒來，
+  之後的請求就快了。
+
+| 登入（passkey 優先） | TOTP 2FA 啟用 |
+|---|---|
+| ![Demo UI 登入畫面](./docs/screenshots/demo-ui-signin.png) | ![Demo UI 儀表板與 otpauth QR](./docs/screenshots/demo-ui-2fa-enroll.png) |
+
+---
+
 ## 目錄
 
 - [為什麼有這個專案](#為什麼有這個專案)
@@ -63,7 +88,7 @@
 | **Crypto** | **Argon2id** 雜湊（m=64 MiB, t=3, p=1）搭配透明 rehash + 可選的 pepper、**AES‑256‑GCM** 欄位加密（AEAD，AAD = 欄位名稱）、**envelope encryption**（由內嵌的 `kid` 選出 DEK）、供密文可搜尋的 **HMAC blind index** |
 | **Data** | PostgreSQL 17、EF Core 10 + Npgsql、`citext` email、由 client 產生的 **UUIDv7** key、原生 PG **enum**、`jsonb` + **GIN**、**keyset** pagination、code‑first migration |
 | **可上線（Production‑ready）** | RFC 9457 ProblemDetails、FluentValidation、Serilog（compact JSON、header redaction）、OpenTelemetry traces/metrics、per‑IP rate limiting、health check、OpenAPI 3.1 + Scalar |
-| **品質** | **348 個測試案例**——xUnit v3 單元測試 + 針對真實 Postgres 的 **Testcontainers** 整合測試（每個 assembly 一個 container + Respawn）、coverage ratchet gate、GitHub Actions CI（CodeQL、Trivy、gitleaks、dependency‑review） |
+| **品質** | **356 個測試案例**——xUnit v3 單元測試 + 針對真實 Postgres 的 **Testcontainers** 整合測試（每個 assembly 一個 container + Respawn）、coverage ratchet gate、GitHub Actions CI（CodeQL、Trivy、gitleaks、dependency‑review） |
 
 **2026 供應鏈意識**內建其中：這個 repo 刻意避開了在 2025 年轉為商業授權或引發贊助爭議的套件——
 **MediatR**（→ 一個約 30 行手寫的 dispatcher）、**AutoMapper**（→ 扁平的手寫 DTO）、
@@ -111,7 +136,7 @@ app 會**快速失敗**——它絕不會用一個 placeholder key 對外服務�
 
 ```bash
 make build         # dotnet build -c Release
-make test          # all 348 test cases (integration tests need Docker)
+make test          # all 356 test cases (integration tests need Docker)
 make coverage      # collect coverage, merge a report, enforce the ratchet gate
 make migration name=AddSomething   # scaffold an EF migration
 make bundle        # produce the self-contained migration bundle for gated prod deploys
@@ -290,7 +315,8 @@ Nonce discipline、2³² 的 rekey 預算、為什麼 GCM 的 nonce reuse 是災
 
 完整的端點參考（每一條路由、狀態碼、request/response 結構、RFC 9457 錯誤模型，以及一個可
 直接複製貼上的端到端 curl 流程）都在 **[`docs/api.md`](./docs/api.zh-TW.md)**。在 Development 執行時，可於
-`/scalar/v1` 取得即時、可試玩的文件。
+`/scalar/v1` 取得即時、可試玩的文件——正式環境亦可由選配的 `Docs:Enabled` 旗標開啟（預設關閉；
+公開 demo 即以此開啟）。
 
 ---
 
@@ -303,7 +329,14 @@ Nonce discipline、2³² 的 rekey 預算、為什麼 GCM 的 nonce reuse 是災
 
 當缺失或設錯時會在 **production 快速失敗**的項目有：JWT signing key（必須能 base64 解碼成 ≥ 32 bytes）、
 AES DEK 與 blind‑index key、`Email:Provider=Smtp` 卻沒有 host、在 Development 之外使用 `Email:Provider=Logging`
-（那會把重設 token 記進日誌）、超出範圍的 token lifetime、無效的 CORS origin / proxy IP / OTLP URL，以及更多。
+（那會把重設 token 記進日誌）、超出範圍的 token lifetime、無效的 CORS origin / proxy IP / OTLP URL、
+啟用了 `Demo:SeedUser` 卻缺 email/密碼（或密碼不符 Identity 政策），以及更多。
+
+另有三個為公開 demo 部署準備的**選配、預設關閉**旗標（都記載於
+[`.env.example`](./.env.example)）：`Docs__Enabled`（在 Development 之外開啟 OpenAPI + Scalar）、
+`Demo__SeedUser__*`（啟動時走正規的 `UserManager` 路徑冪等地 seed 一個信箱已確認的 demo 帳號——
+Argon2id 與密碼政策全部沿用），以及 `DataProtection__PersistKeysToDatabase`（把 key ring 持久化到
+Postgres，讓重啟不會使未使用的信件連結／進行中的 passkey 流程失效）。
 
 完整的逐鍵參考（section、是否為 secret、default、驗證、dev‑only flag）以及完整的 secret + PII
 衛生故事都在 **[`docs/configuration.md`](./docs/configuration.zh-TW.md)**。
@@ -312,15 +345,15 @@ AES DEK 與 blind‑index key、`Email:Provider=Smtp` 卻沒有 host、在 Devel
 
 ## 🧪 測試與品質關卡
 
-**348 個測試案例**，形塑成一個金字塔：
+**356 個測試案例**，形塑成一個金字塔：
 
 | 專案 | 案例數 | 範圍 | Postgres？ |
 |---|---:|---|:-:|
 | `Domain.UnitTests` | 16 | entity / value‑object 不變式 | — |
 | `Application.UnitTests` | 104 | handler + validator（NSubstitute 只用在 port 邊界） | — |
-| `Infrastructure.UnitTests` | 110 | crypto、JWT、email 適配器 | — |
+| `Infrastructure.UnitTests` | 116 | crypto、JWT、email 適配器 | — |
 | `Infrastructure.IntegrationTests` | 62 | services 針對**真實** Postgres | ✅ |
-| `Api.IntegrationTests` | 56 | 透過 `WebApplicationFactory<Program>` 的全流程 HTTP E2E | ✅ |
+| `Api.IntegrationTests` | 58 | 透過 `WebApplicationFactory<Program>` 的全流程 HTTP E2E | ✅ |
 
 - 整合測試使用 **Testcontainers**（`postgres:17`）——**每個 assembly 一個 container**（`[assembly:
   AssemblyFixture]`，只啟動 + 遷移一次），並以 **Respawn** 在測試之間重置資料。絕不使用 EF InMemory，
@@ -355,7 +388,9 @@ AES DEK 與 blind‑index key、`Email:Provider=Smtp` 卻沒有 host、在 Devel
   **readiness → `/health/ready`**（Postgres 可達）接起來。
 
 Dockerfile 逐步解說、完整的 CI job graph、branch‑protection 的必要檢查、lockfile 的陷阱，以及
-擴展（scaling）的備註都在 **[`docs/deployment.md`](./docs/deployment.zh-TW.md)**。
+擴展（scaling）的備註都在 **[`docs/deployment.md`](./docs/deployment.zh-TW.md)**。想架**免費的公開 demo**
+（Render + Neon + 免費 SMTP，含 demo 專用旗標與免費層的 Argon2id 調參），請照
+**[`docs/deployment-render.md`](./docs/deployment-render.zh-TW.md)**——藍圖是 [`render.yaml`](./render.yaml)。
 
 ---
 

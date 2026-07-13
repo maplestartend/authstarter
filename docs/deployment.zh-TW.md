@@ -124,6 +124,7 @@ schema。改為採用以下做法：
 | 4 | `MapNoteCategoryEnum` | no-op（記錄原生 enum 的模型對應；無 schema delta） |
 | 5 | `AddSecureNotesKeysetIndex` | 複合 keyset index `(OwnerId, CreatedAt DESC, Id DESC)`，並移除單欄的 owner index |
 | 6 | `AddUserProfilePii` | 加密的 PII 欄位 + blind-index + users keyset index `(CreatedAt DESC, Id DESC)` |
+| 7 | `AddDataProtectionKeys` | 供選配「DB 持久化 Data Protection key ring」用的 `DataProtectionKeys` table（`DataProtection:PersistKeysToDatabase` 旗標；旗標關閉時該表閒置不用） |
 
 > 產生 passkey（schema-v3）的 migration，需要 design-time factory 透過 `UseApplicationServiceProvider` 提供一個
 > 帶有 `SchemaVersion = Version3` 的 `IdentityOptions` — 因為基底的 `IdentityDbContext` 是從 application service
