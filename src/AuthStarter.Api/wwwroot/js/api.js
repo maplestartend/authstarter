@@ -1,0 +1,71 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Tiny same-origin API client for the AuthStarter demo UI.
+//
+// - Same-origin fetch keeps default `credentials: "same-origin"`, so the
+//   Data-Protection cookie that carries the WebAuthn challenge flows
+//   automatically (the reason this UI is served by the API itself).
+// - Errors are RFC 9457 problem+json → normalized into ApiError with a
+//   human-readable message (validation errors flattened).
+// ─────────────────────────────────────────────────────────────────────────────
+
+const BASE = "/api/v1";
+
+export class ApiError extends Error {
+  constructor(status, problem) {
+    super(ApiError.messageFrom(status, problem));
+    this.name = "ApiError";
+    this.status = status;
+    this.problem = problem;
+  }
+
+  static messageFrom(status, problem) {
+    if (status === 429) {
+      return "Too many requests — the auth endpoints are rate limited. Wait a minute and try again.";
+    }
+    if (problem && typeof problem === "object") {
+      // ValidationProblemDetails: { errors: { Field: ["msg", …] } }
+      if (problem.errors && typeof problem.errors === "object") {
+        const parts = Object.values(problem.errors).flat();
+        if (parts.length > 0) return parts.join(" ");
+      }
+      if (problem.detail) return problem.detail;
+      if (problem.title) return problem.title;
+    }
+    return `Request failed (HTTP ${status}).`;
+  }
+}
+
+/**
+ * Perform an API request. Returns the parsed JSON body (or null for 204).
+ * @param {string} path        Path under /api/v1, e.g. "/auth/login".
+ * @param {object} [options]
+ * @param {string} [options.method]  HTTP method (default GET).
+ * @param {object} [options.body]    JSON-serializable request body.
+ * @param {string} [options.token]   Bearer access token, if the endpoint needs auth.
+ */
+export async function api(path, { method = "GET", body, token } = {}) {
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const response = await fetch(BASE + path, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  if (response.status === 204) return null;
+
+  let payload = null;
+  const text = await response.text();
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = null; // non-JSON body (e.g. bare 429) — fall through to status-based message
+    }
+  }
+
+  if (!response.ok) throw new ApiError(response.status, payload);
+  return payload;
+}

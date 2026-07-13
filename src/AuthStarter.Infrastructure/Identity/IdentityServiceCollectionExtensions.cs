@@ -1,8 +1,11 @@
 using AuthStarter.Application.Common.Interfaces;
 using AuthStarter.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace AuthStarter.Infrastructure.Identity;
 
@@ -23,7 +26,13 @@ internal static class IdentityServiceCollectionExtensions
     {
         // Data Protection：信箱確認／密碼重設的預設 token provider、以及 passkey challenge cookie 皆以它保護。
         // 正式環境多副本須共用／持久化 key ring，否則重啟會使未使用的 token／進行中的 passkey 流程失效。
-        services.AddDataProtection();
+        // 選配旗標 DataProtection:PersistKeysToDatabase（預設 false＝行為不變）：true 時把 key ring 持久化到
+        // PostgreSQL 的 DataProtectionKeys 表——適合免費層 PaaS 這類頻繁重啟／多副本、又沒有持久 volume 的部署。
+        var dataProtection = services.AddDataProtection();
+        if (configuration.GetValue("DataProtection:PersistKeysToDatabase", false))
+        {
+            dataProtection.PersistKeysToDbContext<AppDbContext>();
+        }
 
         // SignInManager 需要 IHttpContextAccessor（passkey 的 challenge 狀態存在 HttpContext 的 cookie）。
         services.AddHttpContextAccessor();
@@ -75,6 +84,15 @@ internal static class IdentityServiceCollectionExtensions
         });
 
         // 注意：AddIdentityCore 以 TryAdd 註冊預設的 IPasswordHasher<AppUser>，故保留 AddCrypto 先註冊的 Argon2id 版本。
+
+        // 選配的 demo seed 帳號（公開 demo 用；預設停用）。啟用卻缺 Email/Password 即於啟動快速失敗；
+        // 實際的建立在啟動流程呼叫 SeedDemoUserAsync（見 DemoSeedUserExtensions）。
+        services.AddOptions<DemoSeedUserOptions>()
+            .Bind(configuration.GetSection(DemoSeedUserOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IValidateOptions<DemoSeedUserOptions>, DemoSeedUserOptionsValidator>());
 
         // Application ports（皆 Scoped，相依 scoped 的 UserManager/SignInManager）。
         services.AddScoped<IIdentityService, IdentityService>();

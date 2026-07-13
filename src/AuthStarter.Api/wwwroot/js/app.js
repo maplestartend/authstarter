@@ -1,0 +1,732 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// AuthStarter demo UI — main application logic (vanilla ES module, no build).
+//
+// One static page, several "views" toggled with [hidden]. Every action calls
+// the real API under /api/v1 (see js/api.js). Tokens live in sessionStorage
+// for demo transparency — a production SPA would keep them in memory behind
+// a BFF. User-supplied strings are only ever assigned via textContent
+// (never innerHTML) to keep the page XSS-safe.
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { api, ApiError } from "./api.js";
+import {
+  parseCreationOptions,
+  parseRequestOptions,
+  credentialToJSON,
+  webauthnSupported,
+} from "./passkey.js";
+
+const $ = (id) => document.getElementById(id);
+
+// ── Session state ────────────────────────────────────────────────────────────
+
+const STORAGE_KEY = "authstarter.demo.session";
+
+/** @type {{accessToken:string, accessTokenExpiresAt:string, refreshToken:string, refreshTokenExpiresAt:string}|null} */
+let session = null;
+/** Transient two-stage-login challenge: { mfaToken, expiresAt }. */
+let mfaChallenge = null;
+let countdownTimer = null;
+let refreshPromise = null;
+
+function loadSession() {
+  try {
+    session = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
+  } catch {
+    session = null;
+  }
+}
+
+function persistSession() {
+  if (session) sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+  else sessionStorage.removeItem(STORAGE_KEY);
+}
+
+function applyTokens(tokens) {
+  session = {
+    accessToken: tokens.accessToken,
+    accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+    refreshToken: tokens.refreshToken,
+    refreshTokenExpiresAt: tokens.refreshTokenExpiresAt,
+  };
+  persistSession();
+}
+
+/** Single-flight refresh: concurrent 401s share one rotation (rotating twice would trip reuse detection). */
+function refreshTokens() {
+  refreshPromise ??= api("/auth/refresh", { method: "POST", body: { refreshToken: session.refreshToken } })
+    .then((tokens) => {
+      applyTokens(tokens);
+      return tokens;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+  return refreshPromise;
+}
+
+/** Authenticated call; on 401 refresh once and retry, otherwise bubble the error. */
+async function authedApi(path, options = {}) {
+  try {
+    return await api(path, { ...options, token: session.accessToken });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401 && session?.refreshToken) {
+      await refreshTokens();
+      return api(path, { ...options, token: session.accessToken });
+    }
+    throw error;
+  }
+}
+
+// ── Small UI helpers ─────────────────────────────────────────────────────────
+
+function showMsg(el, text, ok = false) {
+  el.textContent = text;
+  el.classList.toggle("is-ok", ok);
+  el.hidden = false;
+}
+
+function hideMsg(...els) {
+  for (const el of els) el.hidden = true;
+}
+
+/** Disable a button for the duration of an async task (prevents double submits). */
+async function withBusy(button, task) {
+  if (button) button.disabled = true;
+  try {
+    return await task();
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+function submitButtonOf(form) {
+  return form.querySelector('button[type="submit"]');
+}
+
+function truncateToken(token) {
+  if (!token) return "…";
+  return token.length <= 28 ? token : `${token.slice(0, 20)}…${token.slice(-6)} (${token.length} chars)`;
+}
+
+function formatDate(value) {
+  return value ? new Date(value).toLocaleString() : "—";
+}
+
+// ── View switching ───────────────────────────────────────────────────────────
+
+const VIEWS = ["signin", "2fa", "register", "forgot", "reset", "confirm", "dashboard"];
+
+function show(name, { focusHeading = true } = {}) {
+  for (const view of VIEWS) $(`view-${view}`).hidden = view !== name;
+  // Leaving an email-link landing path (/confirm-email, /reset-password): clean the URL
+  // so a reload lands on the normal entry view and the token drops out of the address bar.
+  if (location.pathname !== "/" && name !== "confirm" && name !== "reset") {
+    history.replaceState(null, "", "/");
+  }
+  if (focusHeading) {
+    const heading = document.querySelector(`#view-${name} h2`);
+    if (heading) {
+      heading.setAttribute("tabindex", "-1");
+      heading.focus();
+    }
+  }
+}
+
+// Any element with [data-view] navigates to that view.
+document.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-view]");
+  if (target) show(target.dataset.view);
+});
+
+// ── Header session chip ──────────────────────────────────────────────────────
+
+function setSessionChip(email) {
+  $("session-chip").hidden = !email;
+  $("session-chip-text").textContent = email ?? "";
+}
+
+// ── Sign in (email + password, first stage) ─────────────────────────────────
+
+$("form-signin").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const msg = $("signin-msg");
+  hideMsg(msg, $("passkey-login-msg"));
+  await withBusy(submitButtonOf(event.target), async () => {
+    try {
+      const response = await api("/auth/login", {
+        method: "POST",
+        body: { email: $("signin-email").value.trim(), password: $("signin-password").value },
+      });
+      $("signin-password").value = "";
+      if (response.requiresTwoFactor) {
+        mfaChallenge = response.twoFactor;
+        const expires = $("tfa-expires");
+        expires.dateTime = mfaChallenge.expiresAt;
+        expires.textContent = new Date(mfaChallenge.expiresAt).toLocaleTimeString();
+        $("tfa-code").value = "";
+        show("2fa");
+      } else {
+        applyTokens(response.tokens);
+        await enterDashboard();
+      }
+    } catch (error) {
+      showMsg(msg, error.message);
+    }
+  });
+});
+
+// "Use the demo account" — credentials come from config.js (deploy-time file),
+// they are never hardcoded here.
+const demoConfig = window.AUTHSTARTER_DEMO_CONFIG ?? {};
+if (demoConfig.demoEmail && demoConfig.demoPassword) {
+  const demoButton = $("btn-demo-login");
+  demoButton.hidden = false;
+  demoButton.addEventListener("click", () => {
+    $("signin-email").value = demoConfig.demoEmail;
+    $("signin-password").value = demoConfig.demoPassword;
+    $("form-signin").requestSubmit();
+  });
+}
+
+// ── Two-factor step (second stage) ───────────────────────────────────────────
+
+$("form-2fa").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const msg = $("tfa-msg");
+  hideMsg(msg);
+  if (!mfaChallenge) {
+    showMsg(msg, "The two-factor challenge has expired — please sign in again.");
+    return;
+  }
+  await withBusy(submitButtonOf(event.target), async () => {
+    try {
+      const tokens = await api("/auth/login/2fa", {
+        method: "POST",
+        body: {
+          mfaToken: mfaChallenge.mfaToken,
+          code: $("tfa-code").value.trim(),
+          isRecoveryCode: $("tfa-recovery").checked,
+        },
+      });
+      mfaChallenge = null;
+      applyTokens(tokens);
+      await enterDashboard();
+    } catch (error) {
+      showMsg(msg, error.message);
+    }
+  });
+});
+
+// ── Register ─────────────────────────────────────────────────────────────────
+
+$("form-register").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const msg = $("reg-msg");
+  hideMsg(msg);
+  await withBusy(submitButtonOf(event.target), async () => {
+    try {
+      const response = await api("/auth/register", {
+        method: "POST",
+        body: { email: $("reg-email").value.trim(), password: $("reg-password").value },
+      });
+      $("form-register").hidden = true;
+      $("reg-done").hidden = false;
+      $("reg-done-msg").textContent = response.message;
+    } catch (error) {
+      showMsg(msg, error.message);
+    }
+  });
+});
+
+// ── Forgot password ──────────────────────────────────────────────────────────
+
+$("form-forgot").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const msg = $("forgot-msg");
+  hideMsg(msg);
+  await withBusy(submitButtonOf(event.target), async () => {
+    try {
+      const response = await api("/auth/forgot-password", {
+        method: "POST",
+        body: { email: $("forgot-email").value.trim() },
+      });
+      $("forgot-done").textContent = response.message;
+      $("forgot-done").hidden = false;
+    } catch (error) {
+      showMsg(msg, error.message);
+    }
+  });
+});
+
+// ── Email-link landing pages (/confirm-email, /reset-password) ──────────────
+
+async function handleConfirmEmailLanding() {
+  show("confirm", { focusHeading: false });
+  const params = new URLSearchParams(location.search);
+  const userId = params.get("userId");
+  const token = params.get("token");
+  const msg = $("confirm-msg");
+  if (!userId || !token) {
+    msg.textContent = "This confirmation link is incomplete — please use the link from the email.";
+    return;
+  }
+  try {
+    const response = await api("/auth/confirm-email", { method: "POST", body: { userId, token } });
+    msg.textContent = response.message;
+  } catch (error) {
+    msg.textContent = error.message;
+  }
+}
+
+function handleResetPasswordLanding() {
+  const params = new URLSearchParams(location.search);
+  const email = params.get("email");
+  const token = params.get("token");
+  show("reset", { focusHeading: false });
+  const msg = $("reset-msg");
+  if (!email || !token) {
+    showMsg(msg, "This reset link is incomplete — please use the link from the email.");
+    return;
+  }
+  $("form-reset").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    hideMsg(msg);
+    await withBusy(submitButtonOf(event.target), async () => {
+      try {
+        const response = await api("/auth/reset-password", {
+          method: "POST",
+          body: { email, token, newPassword: $("reset-password").value },
+        });
+        $("form-reset").hidden = true;
+        $("reset-done").hidden = false;
+        $("reset-done-msg").textContent = response.message;
+      } catch (error) {
+        showMsg(msg, error.message);
+      }
+    });
+  });
+}
+
+// ── Passkey sign-in (usernameless or email-hinted) ───────────────────────────
+
+$("btn-passkey-login").addEventListener("click", async () => {
+  const msg = $("passkey-login-msg");
+  hideMsg(msg, $("signin-msg"));
+  await withBusy($("btn-passkey-login"), async () => {
+    try {
+      const email = $("signin-email").value.trim() || null;
+      // begin: server stores the challenge in a same-origin cookie and returns request options JSON.
+      const optionsJson = await api("/auth/passkeys/login/begin", { method: "POST", body: { email } });
+      const credential = await navigator.credentials.get({ publicKey: parseRequestOptions(optionsJson) });
+      // complete: the API expects credentialJson as a *string* of WebAuthn JSON.
+      const tokens = await api("/auth/passkeys/login/complete", {
+        method: "POST",
+        body: { credentialJson: JSON.stringify(credentialToJSON(credential)) },
+      });
+      applyTokens(tokens);
+      await enterDashboard();
+    } catch (error) {
+      if (error.name === "NotAllowedError") {
+        showMsg(msg, "The passkey prompt was cancelled or timed out.");
+      } else {
+        showMsg(msg, error.message);
+      }
+    }
+  });
+});
+
+// ── Dashboard ────────────────────────────────────────────────────────────────
+
+async function enterDashboard() {
+  show("dashboard");
+  hideMsg($("dash-msg"), $("session-msg"), $("tfa-card-msg"), $("passkey-msg"), $("note-msg"));
+  renderTokens();
+  try {
+    const profile = await authedApi("/users/me");
+    renderProfile(profile);
+    // Independent cards load in parallel; a failure in one doesn't blank the others.
+    await Promise.allSettled([loadTwoFactorStatus(), loadPasskeys(), loadNotes()]);
+  } catch (error) {
+    // Could not even load the profile (e.g. refresh token expired) — back to sign-in.
+    forceSignOut(error instanceof ApiError && error.status === 401
+      ? "Your session has expired — please sign in again."
+      : error.message);
+  }
+}
+
+function renderProfile(profile) {
+  $("dash-email").textContent = profile.email;
+  setSessionChip(profile.email);
+  $("profile-email").textContent = profile.email;
+  $("profile-confirmed").textContent = profile.emailConfirmed ? "Yes" : "No";
+  $("profile-2fa").textContent = profile.twoFactorEnabled ? "Enabled" : "Off";
+  $("profile-roles").textContent = profile.roles?.length ? profile.roles.join(", ") : "—";
+  $("profile-created").textContent = formatDate(profile.createdAt);
+}
+
+// ── Session & tokens card ────────────────────────────────────────────────────
+
+function renderTokens() {
+  $("token-access").textContent = truncateToken(session?.accessToken);
+  $("token-refresh").textContent = truncateToken(session?.refreshToken);
+  startCountdown();
+}
+
+function startCountdown() {
+  stopCountdown();
+  tickCountdown();
+  countdownTimer = setInterval(tickCountdown, 1000);
+}
+
+function stopCountdown() {
+  if (countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+}
+
+function tickCountdown() {
+  const el = $("token-countdown");
+  if (!session) return;
+  const remainingMs = new Date(session.accessTokenExpiresAt).getTime() - Date.now();
+  if (remainingMs <= 0) {
+    el.textContent = "expired — press “Refresh tokens”";
+    el.classList.add("is-expired");
+    return;
+  }
+  const totalSeconds = Math.floor(remainingMs / 1000);
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  el.textContent = `${minutes}:${seconds}`;
+  el.classList.remove("is-expired");
+}
+
+$("btn-refresh").addEventListener("click", async () => {
+  const msg = $("session-msg");
+  hideMsg(msg);
+  await withBusy($("btn-refresh"), async () => {
+    try {
+      await refreshTokens();
+      renderTokens();
+      showMsg(msg, "Tokens refreshed — note the refresh token changed: it was rotated and the old one revoked.", true);
+    } catch (error) {
+      showMsg(msg, error.message);
+    }
+  });
+});
+
+$("btn-signout").addEventListener("click", async () => {
+  await withBusy($("btn-signout"), async () => {
+    try {
+      // Best-effort server-side revocation of the refresh token (idempotent).
+      if (session?.refreshToken) {
+        await api("/auth/logout", { method: "POST", body: { refreshToken: session.refreshToken } });
+      }
+    } catch {
+      // Ignore — local sign-out proceeds regardless.
+    }
+    forceSignOut();
+  });
+});
+
+function forceSignOut(message) {
+  stopCountdown();
+  session = null;
+  mfaChallenge = null;
+  persistSession();
+  setSessionChip(null);
+  show("signin");
+  if (message) showMsg($("signin-msg"), message);
+}
+
+// ── Two-factor (TOTP) card ───────────────────────────────────────────────────
+
+async function loadTwoFactorStatus() {
+  try {
+    renderTwoFactorStatus(await authedApi("/auth/2fa/status"));
+  } catch (error) {
+    showMsg($("tfa-card-msg"), error.message);
+  }
+}
+
+function renderTwoFactorStatus(status) {
+  const badge = $("tfa-status-badge");
+  badge.textContent = status.isEnabled ? "enabled" : "off";
+  badge.classList.toggle("is-on", status.isEnabled);
+  $("tfa-recovery-left").textContent =
+    status.isEnabled ? `· ${status.remainingRecoveryCodes} recovery codes left` : "";
+  $("tfa-enroll-start").hidden = status.isEnabled;
+  $("form-tfa-disable").hidden = !status.isEnabled;
+  $("profile-2fa").textContent = status.isEnabled ? "Enabled" : "Off";
+  if (!status.isEnabled) {
+    $("tfa-recovery-codes").hidden = true;
+    hideEnrollmentPanel();
+  }
+}
+
+function hideEnrollmentPanel() {
+  $("tfa-enroll-confirm").hidden = true;
+  $("tfa-qr").innerHTML = ""; // library-generated SVG only, never user input
+  $("tfa-sharedkey").textContent = "";
+  $("tfa-confirm-code").value = "";
+}
+
+$("btn-tfa-enroll").addEventListener("click", async () => {
+  const msg = $("tfa-card-msg");
+  hideMsg(msg);
+  await withBusy($("btn-tfa-enroll"), async () => {
+    try {
+      const enrollment = await authedApi("/auth/2fa/enroll", { method: "POST" });
+      const qr = window.qrcode(0, "M");
+      qr.addData(enrollment.authenticatorUri);
+      qr.make();
+      $("tfa-qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      $("tfa-sharedkey").textContent = enrollment.sharedKey;
+      $("tfa-enroll-start").hidden = true;
+      $("tfa-enroll-confirm").hidden = false;
+      $("tfa-confirm-code").focus();
+    } catch (error) {
+      showMsg(msg, error.message);
+    }
+  });
+});
+
+$("btn-tfa-enroll-cancel").addEventListener("click", () => {
+  hideEnrollmentPanel();
+  $("tfa-enroll-start").hidden = false;
+  $("btn-tfa-enroll").focus();
+});
+
+$("form-tfa-confirm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const msg = $("tfa-card-msg");
+  hideMsg(msg);
+  await withBusy(submitButtonOf(event.target), async () => {
+    try {
+      const response = await authedApi("/auth/2fa/enroll/confirm", {
+        method: "POST",
+        body: { code: $("tfa-confirm-code").value.trim() },
+      });
+      hideEnrollmentPanel();
+      const list = $("tfa-recovery-list");
+      list.replaceChildren(...response.recoveryCodes.map((code) => {
+        const item = document.createElement("li");
+        item.textContent = code;
+        return item;
+      }));
+      renderTwoFactorStatus({ isEnabled: true, remainingRecoveryCodes: response.recoveryCodes.length });
+      $("tfa-recovery-codes").hidden = false;
+    } catch (error) {
+      showMsg(msg, error.message);
+    }
+  });
+});
+
+$("form-tfa-disable").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const msg = $("tfa-card-msg");
+  hideMsg(msg);
+  await withBusy(submitButtonOf(event.target), async () => {
+    try {
+      const response = await authedApi("/auth/2fa/disable", {
+        method: "POST",
+        body: { code: $("tfa-disable-code").value.trim() },
+      });
+      $("tfa-disable-code").value = "";
+      renderTwoFactorStatus({ isEnabled: false, remainingRecoveryCodes: 0 });
+      showMsg(msg, response.message, true);
+    } catch (error) {
+      showMsg(msg, error.message);
+    }
+  });
+});
+
+// ── Passkeys card ────────────────────────────────────────────────────────────
+
+async function loadPasskeys() {
+  if (!webauthnSupported()) {
+    showMsg($("passkey-msg"), "This browser does not support WebAuthn — passkey registration is unavailable.");
+    return;
+  }
+  try {
+    const response = await authedApi("/auth/passkeys");
+    renderPasskeys(response.passkeys);
+  } catch (error) {
+    showMsg($("passkey-msg"), error.message);
+  }
+}
+
+function renderPasskeys(passkeys) {
+  const list = $("passkey-list");
+  $("passkey-empty").hidden = passkeys.length > 0;
+  list.replaceChildren(...passkeys.map((passkey) => {
+    const item = document.createElement("li");
+
+    const main = document.createElement("span");
+    main.className = "item-main";
+    const displayName = passkey.name || "(unnamed passkey)";
+    main.textContent = displayName;
+    const sub = document.createElement("span");
+    sub.className = "item-sub";
+    sub.textContent =
+      `added ${formatDate(passkey.createdAt)}${passkey.isBackedUp ? " · synced/backed up" : ""}`;
+    main.append(sub);
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn btn-danger btn-small";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove passkey ${displayName}`);
+    remove.addEventListener("click", async () => {
+      hideMsg($("passkey-msg"));
+      await withBusy(remove, async () => {
+        try {
+          await authedApi(`/auth/passkeys/${encodeURIComponent(passkey.credentialId)}`, { method: "DELETE" });
+          await loadPasskeys();
+        } catch (error) {
+          showMsg($("passkey-msg"), error.message);
+        }
+      });
+    });
+
+    item.append(main, remove);
+    return item;
+  }));
+}
+
+$("form-passkey-register").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const msg = $("passkey-msg");
+  hideMsg(msg);
+  if (!webauthnSupported()) {
+    showMsg(msg, "This browser does not support WebAuthn.");
+    return;
+  }
+  await withBusy(submitButtonOf(event.target), async () => {
+    try {
+      // begin (authenticated): creation options JSON; the challenge rides a same-origin cookie.
+      const optionsJson = await authedApi("/auth/passkeys/register/begin", { method: "POST" });
+      const credential = await navigator.credentials.create({ publicKey: parseCreationOptions(optionsJson) });
+      const name = $("passkey-name").value.trim() || null;
+      const response = await authedApi("/auth/passkeys/register/complete", {
+        method: "POST",
+        body: { credentialJson: JSON.stringify(credentialToJSON(credential)), name },
+      });
+      $("passkey-name").value = "";
+      await loadPasskeys();
+      showMsg(msg, `${response.message} Sign out and try “Sign in with a passkey”.`, true);
+    } catch (error) {
+      if (error.name === "NotAllowedError") {
+        showMsg(msg, "The passkey prompt was cancelled or timed out.");
+      } else if (error.name === "InvalidStateError") {
+        showMsg(msg, "This authenticator already has a passkey for this account.");
+      } else {
+        showMsg(msg, error.message);
+      }
+    }
+  });
+});
+
+// ── Secure notes card ────────────────────────────────────────────────────────
+
+async function loadNotes() {
+  try {
+    const page = await authedApi("/notes?limit=50");
+    renderNotes(page.items);
+  } catch (error) {
+    showMsg($("note-msg"), error.message);
+  }
+}
+
+function renderNotes(notes) {
+  const list = $("note-list");
+  $("note-empty").hidden = notes.length > 0;
+  list.replaceChildren(...notes.map((note) => {
+    const item = document.createElement("li");
+
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "linklike item-main";
+    open.textContent = note.title;
+    open.addEventListener("click", () => openNote(note.id));
+
+    const sub = document.createElement("span");
+    sub.className = "item-sub";
+    const tags = note.tags?.length ? ` · ${note.tags.join(", ")}` : "";
+    sub.textContent = `${note.category} · ${formatDate(note.createdAt)}${tags}`;
+
+    const main = document.createElement("span");
+    main.className = "item-main";
+    main.append(open, sub);
+    item.append(main);
+    return item;
+  }));
+}
+
+async function openNote(id) {
+  hideMsg($("note-msg"));
+  try {
+    const note = await authedApi(`/notes/${id}`);
+    $("note-detail-title").textContent = note.title;
+    $("note-detail-meta").textContent =
+      `${note.category} · created ${formatDate(note.createdAt)}` +
+      `${note.tags?.length ? ` · ${note.tags.join(", ")}` : ""}`;
+    $("note-detail-content").textContent = note.content; // decrypted server-side for the verified owner
+    $("note-detail").hidden = false;
+  } catch (error) {
+    showMsg($("note-msg"), error.message);
+  }
+}
+
+$("form-note-create").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const msg = $("note-msg");
+  hideMsg(msg);
+  await withBusy(submitButtonOf(event.target), async () => {
+    try {
+      const tags = $("note-tags").value.split(",").map((tag) => tag.trim()).filter(Boolean);
+      const created = await authedApi("/notes", {
+        method: "POST",
+        body: {
+          title: $("note-title").value.trim(),
+          content: $("note-content").value,
+          category: $("note-category").value,
+          tags,
+        },
+      });
+      $("note-title").value = "";
+      $("note-content").value = "";
+      $("note-tags").value = "";
+      showMsg(msg, "Note created — its content was AES-256-GCM-encrypted before it touched the database.", true);
+      await loadNotes();
+      await openNote(created.id);
+    } catch (error) {
+      showMsg(msg, error.message);
+    }
+  });
+});
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+
+function init() {
+  loadSession();
+
+  if (!webauthnSupported()) {
+    $("btn-passkey-login").disabled = true;
+    $("passkey-login-hint").textContent = "This browser does not support WebAuthn passkeys.";
+  }
+
+  const path = location.pathname.replace(/\/+$/, "") || "/";
+  if (path === "/confirm-email") {
+    handleConfirmEmailLanding();
+  } else if (path === "/reset-password") {
+    handleResetPasswordLanding();
+  } else if (session?.refreshToken) {
+    enterDashboard();
+  } else {
+    show("signin", { focusHeading: false });
+  }
+}
+
+init();

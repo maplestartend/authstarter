@@ -25,6 +25,9 @@
     <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />
     <PackageReference Include="Konscious.Security.Cryptography.Argon2" />
     <PackageReference Include="MailKit" />
+    <!-- Data Protection key ring 的 EF Core 持久化（DataProtection:PersistKeysToDatabase 旗標；不在
+         共享框架內，需獨立套件）。預設關閉時僅提供 IDataProtectionKeyContext 的 DataProtectionKeys 表模型。 -->
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
