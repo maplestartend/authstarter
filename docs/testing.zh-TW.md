@@ -5,18 +5,18 @@
 > 測試金字塔、為什麼 integration test 要對真實 PostgreSQL 執行，以及 coverage 是如何被強制把關的。
 > ← 回到 [README](../README.zh-TW.md)。
 
-## 金字塔 — 348 個 test case
+## 金字塔 — 356 個 test case
 
 | Project | Cases | 涵蓋範圍 | 真實 Postgres？ |
 |---|---:|---|:-:|
 | `Domain.UnitTests` | 16 | entity/value‑object 不變量（`RefreshToken` 生命週期、`EncryptedField` 防禦性複製 + 相等性） | — |
 | `Application.UnitTests` | 104 | 隔離狀態下的 command/query handler + validator；唯一使用 NSubstitute 的專案 | — |
-| `Infrastructure.UnitTests` | 110 | crypto（Argon2id、AES‑GCM、envelope、blind index）、JWT、email adapter | — |
+| `Infrastructure.UnitTests` | 116 | crypto（Argon2id、AES‑GCM、envelope、blind index）、JWT、email adapter | — |
 | `Infrastructure.IntegrationTests` | 62 | 對**真實**的 Postgres container 執行的各項 service | ✅ |
-| `Api.IntegrationTests` | 56 | 透過 `WebApplicationFactory<Program>` 走完整 pipeline 的 HTTP E2E | ✅ |
-| **Total** | **348** | | |
+| `Api.IntegrationTests` | 58 | 透過 `WebApplicationFactory<Program>` 走完整 pipeline 的 HTTP E2E | ✅ |
+| **Total** | **356** | | |
 
-> 「348」計算的是 **test case**（`[Fact]` + 每一筆 `[InlineData]`）；方法（method）數量是 310。整個 codebase 有 **5 個 test
+> 「356」計算的是 **test case**（`[Fact]` + 每一筆 `[InlineData]`）；方法（method）數量是 316。整個 codebase 有 **5 個 test
 > project**，不是 6 個。
 
 這個形狀是刻意設計的：底層是大量快速、無依賴的 unit test（crypto 與 handler 邏輯，這裡的 bug 很細微、回饋應該要即時），

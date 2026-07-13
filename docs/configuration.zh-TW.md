@@ -94,6 +94,12 @@ Legend：**🔒 = secret**（絕不 commit）；*dev-only* = 一個在正式環�
 | `Authentication__Google__ClientId` | | — | 兩者都必須設定才能啟用 Google 登入 |
 | `Authentication__Google__ClientSecret` | 🔒 | — | secret |
 | `ConnectionStrings__Postgres` | 🔒 | dev only（committed 的 placeholder） | 必填 |
+| `Docs__Enabled` | | `false` | 選配：在 Development 之外開啟 OpenAPI + Scalar（公開 demo 用） |
+| `Demo__SeedUser__Enabled` | | `false` | 選配：啟動時 seed 一個信箱已確認的 demo 帳號（冪等） |
+| `Demo__SeedUser__Email` | | — | **啟用時必填** |
+| `Demo__SeedUser__Password` | 🔒 | — | **啟用時必填**；須通過 Identity 密碼政策（≥ 12 字元） |
+| `Demo__Ui__Enabled` | | `false`（Development 為 `true`） | 選配：在 `/` 供應同源 demo UI（`wwwroot/`）——關閉時完全不掛靜態檔案 middleware |
+| `DataProtection__PersistKeysToDatabase` | | `false` | 選配：把 key ring 持久化到 `DataProtectionKeys` table |
 
 CORS 與 ForwardedHeaders **絕不會啟用「全部允許」模式**：空的 CORS 清單會拒絕所有跨來源（絕不採用
 `AllowAnyOrigin`），而 ForwardedHeaders 只會在 loopback 預設之上**追加**受信任的 proxy／network
@@ -105,7 +111,8 @@ CORS 的 credentials 是刻意**不**啟用的（token 是透過 `Authorization`
 當下列任一項缺少或無效時，啟動會中止（而不是繼續提供服務）：JWT signing key（缺少／非 base64／
 < 32 bytes）、AES DEK 或 blind-index key（缺少／長度錯誤）、`ActiveKeyId` 未存在於
 `Keys` 中、`Email:Provider=Smtp` 卻 host 為空、**在 Development 以外設定 `Email:Provider=Logging`**、無效的
-`App:PublicBaseUrl`、超出範圍的 token 存活時間／rate-limit 值、啟用狀態下 `RefreshTokenCleanup:Interval ≤ 0`，
+`App:PublicBaseUrl`、超出範圍的 token 存活時間／rate-limit 值、啟用狀態下 `RefreshTokenCleanup:Interval ≤ 0`、
+啟用了 `Demo:SeedUser` 卻 email／密碼為空（或密碼被 Identity 政策拒絕），
 或是無效的 CORS origin／proxy IP／CIDR／OTLP endpoint。
 
 兩個 dev-only 旗標（`Jwt:AllowEphemeralDevelopmentKey`、`Crypto:AllowEphemeralDevelopmentKeys`）預設為 `false`，

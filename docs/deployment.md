@@ -128,6 +128,7 @@ could leave a half‑applied schema. Instead:
 | 4 | `MapNoteCategoryEnum` | no‑op (records the native‑enum model mapping; no schema delta) |
 | 5 | `AddSecureNotesKeysetIndex` | composite keyset index `(OwnerId, CreatedAt DESC, Id DESC)`, drops the single‑column owner index |
 | 6 | `AddUserProfilePii` | encrypted PII columns + blind‑index + users keyset index `(CreatedAt DESC, Id DESC)` |
+| 7 | `AddDataProtectionKeys` | `DataProtectionKeys` table for the optional DB‑persisted Data Protection key ring (`DataProtection:PersistKeysToDatabase`; the table sits unused while the flag is off) |
 
 > Generating passkey (schema‑v3) migrations needs the design‑time factory to supply an `IdentityOptions` with
 > `SchemaVersion = Version3` via `UseApplicationServiceProvider` — the base `IdentityDbContext` reads the schema

@@ -5,18 +5,18 @@
 > The test pyramid, why integration tests run against real PostgreSQL, and how coverage is enforced.
 > ← back to the [README](../README.md).
 
-## The pyramid — 348 test cases
+## The pyramid — 356 test cases
 
 | Project | Cases | What it covers | Real Postgres? |
 |---|---:|---|:-:|
 | `Domain.UnitTests` | 16 | entity/value‑object invariants (`RefreshToken` lifecycle, `EncryptedField` defensive copy + equality) | — |
 | `Application.UnitTests` | 104 | command/query handlers + validators in isolation; the only project using NSubstitute | — |
-| `Infrastructure.UnitTests` | 110 | crypto (Argon2id, AES‑GCM, envelope, blind index), JWT, email adapters | — |
+| `Infrastructure.UnitTests` | 116 | crypto (Argon2id, AES‑GCM, envelope, blind index), JWT, email adapters | — |
 | `Infrastructure.IntegrationTests` | 62 | services against a **real** Postgres container | ✅ |
-| `Api.IntegrationTests` | 56 | full‑pipeline HTTP E2E via `WebApplicationFactory<Program>` | ✅ |
-| **Total** | **348** | | |
+| `Api.IntegrationTests` | 58 | full‑pipeline HTTP E2E via `WebApplicationFactory<Program>` | ✅ |
+| **Total** | **356** | | |
 
-> "348" counts **test cases** (`[Fact]` + each `[InlineData]`); the method count is 310. The codebase has **5 test
+> "356" counts **test cases** (`[Fact]` + each `[InlineData]`); the method count is 316. The codebase has **5 test
 > projects**, not 6.
 
 The shape is deliberate: lots of fast, dependency‑free unit tests at the base (the crypto and handler logic, where

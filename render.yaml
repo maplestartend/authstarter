@@ -1,0 +1,105 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Render Blueprint — deploys AuthStarter as a public demo on Render's free tier.
+# Full walkthrough (Neon Postgres, SMTP, key generation, migrations, free-tier
+# tuning): docs/deployment-render.md
+#
+# Secrets are marked `sync: false` — Render prompts for them at blueprint sync
+# and they never live in this file. Everything else is non-secret tuning.
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+  - type: web
+    name: authstarter-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Existing readiness endpoint (checks Postgres connectivity). Render only
+    # routes traffic / marks the deploy live once this returns 200.
+    healthCheckPath: /health/ready
+    autoDeploy: true
+    envVars:
+      # ── Core ───────────────────────────────────────────────────────────────
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+
+      # Neon Postgres connection string (keep sslmode=require) — secret.
+      # Format: Host=...neon.tech;Port=5432;Database=...;Username=...;Password=...;SSL Mode=Require
+      - key: ConnectionStrings__Postgres
+        sync: false
+
+      # ── Secrets (generate with `openssl rand`, see the guide) ─────────────
+      - key: Jwt__SigningKey # openssl rand -base64 48
+        sync: false
+      - key: Crypto__Keys__k1 # openssl rand -base64 32
+        sync: false
+      - key: Crypto__BlindIndexKey # openssl rand -base64 32
+        sync: false
+
+      # ── JWT (non-secret) ───────────────────────────────────────────────────
+      - key: Jwt__Issuer
+        value: https://authstarter-api.onrender.com # ← your Render URL
+      - key: Jwt__Audience
+        value: authstarter.api
+      - key: Crypto__ActiveKeyId
+        value: k1
+
+      # ── Public URLs (used in email links and as the WebAuthn RP ID) ───────
+      - key: App__PublicBaseUrl
+        value: https://authstarter-api.onrender.com # ← your Render URL
+      - key: Passkey__ServerDomain
+        value: authstarter-api.onrender.com # ← your Render host (no scheme)
+
+      # ── Email (Resend / Brevo free SMTP; see the guide) ────────────────────
+      - key: Email__Provider
+        value: Smtp
+      - key: Email__FromAddress
+        value: onboarding@resend.dev # ← your verified sender
+      - key: Email__Smtp__Host
+        value: smtp.resend.com
+      - key: Email__Smtp__Port
+        value: "587"
+      - key: Email__Smtp__UseStartTls
+        value: "true"
+      - key: Email__Smtp__UserName
+        value: resend
+      - key: Email__Smtp__Password # the provider API key — secret
+        sync: false
+
+      # ── Behind Render's reverse proxy ──────────────────────────────────────
+      # Trust Render's internal proxy network so the real client IP (rate-limit
+      # partition key) and https scheme are restored from X-Forwarded-For/Proto.
+      # Without this, HTTPS redirection loops and all clients share one
+      # rate-limit bucket. Matches the ForwardedHeaders__* mechanism in
+      # .env.example.
+      - key: ForwardedHeaders__KnownNetworks__0
+        value: 10.0.0.0/8
+
+      # ── Free-tier sizing: 512 MB RAM ───────────────────────────────────────
+      # Argon2id at the default m=64 MiB per hash would OOM the instance under
+      # a handful of concurrent logins. Drop to the OWASP-endorsed alternative
+      # profile m=19 MiB, t=2 (existing hashes transparently rehash on login).
+      - key: Crypto__PasswordHashing__MemorySizeKib
+        value: "19456"
+      - key: Crypto__PasswordHashing__Iterations
+        value: "2"
+
+      # ── Demo conveniences (all opt-in flags, off by default) ──────────────
+      # Expose OpenAPI + Scalar docs (/scalar/v1) outside Development.
+      - key: Docs__Enabled
+        value: "true"
+      # Serve the same-origin demo UI (wwwroot/) at "/" — register / login /
+      # TOTP 2FA / passkeys / encrypted notes, live in the browser.
+      - key: Demo__Ui__Enabled
+        value: "true"
+      # Seed a confirmed, ready-to-log-in demo account at startup (idempotent).
+      - key: Demo__SeedUser__Enabled
+        value: "true"
+      - key: Demo__SeedUser__Email
+        value: demo@authstarter.dev
+      - key: Demo__SeedUser__Password # must satisfy the password policy (≥ 12 chars) — secret
+        sync: false
+
+      # Persist the Data Protection key ring to Postgres so free-tier restarts
+      # don't invalidate pending email-confirmation links / passkey flows.
+      - key: DataProtection__PersistKeysToDatabase
+        value: "true"

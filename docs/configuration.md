@@ -94,6 +94,12 @@ decrypted after a restart*). With it off (production), missing/invalid keys abor
 | `Authentication__Google__ClientId` | | — | both must be set to enable Google login |
 | `Authentication__Google__ClientSecret` | 🔒 | — | secret |
 | `ConnectionStrings__Postgres` | 🔒 | dev only (committed placeholder) | required |
+| `Docs__Enabled` | | `false` | opt‑in: expose OpenAPI + Scalar outside Development (public demos) |
+| `Demo__SeedUser__Enabled` | | `false` | opt‑in: seed a confirmed demo account at startup (idempotent) |
+| `Demo__SeedUser__Email` | | — | **required when enabled** |
+| `Demo__SeedUser__Password` | 🔒 | — | **required when enabled**; must satisfy the Identity password policy (≥ 12 chars) |
+| `Demo__Ui__Enabled` | | `false` (`true` in Development) | opt‑in: serve the same‑origin demo UI (`wwwroot/`) at `/` — off = no static‑file middleware at all |
+| `DataProtection__PersistKeysToDatabase` | | `false` | opt‑in: persist the key ring to the `DataProtectionKeys` table |
 
 CORS and ForwardedHeaders **never enable an "allow all" mode**: an empty CORS list denies all cross‑origin (never
 `AllowAnyOrigin`), and ForwardedHeaders only **adds** trusted proxies/networks on top of the loopback default
@@ -106,7 +112,8 @@ Startup aborts (rather than serving) when any of these is missing or invalid: th
 base64 / < 32 bytes), the AES DEKs or the blind‑index key (absent / wrong length) or an `ActiveKeyId` not present in
 `Keys`, `Email:Provider=Smtp` with an empty host, **`Email:Provider=Logging` outside Development**, an invalid
 `App:PublicBaseUrl`, an out‑of‑range token lifetime / rate‑limit value, `RefreshTokenCleanup:Interval ≤ 0` while
-enabled, or an invalid CORS origin / proxy IP / CIDR / OTLP endpoint.
+enabled, an enabled `Demo:SeedUser` with a blank email/password (or a password the Identity policy rejects),
+or an invalid CORS origin / proxy IP / CIDR / OTLP endpoint.
 
 The two dev‑only flags (`Jwt:AllowEphemeralDevelopmentKey`, `Crypto:AllowEphemeralDevelopmentKeys`) are `false` by
 default and `true` only in `appsettings.Development.json`. They let the app boot **without secrets** by generating
