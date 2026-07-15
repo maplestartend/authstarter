@@ -36,7 +36,7 @@ RUN dotnet publish src/AuthStarter.HealthCheck/AuthStarter.HealthCheck.csproj \
     -c Release -o /app/healthcheck --no-restore -p:UseAppHost=false
 
 # ── Runtime ──────────────────────────────────────────────────────────────────
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:f820c4fbfb8bb204c3bbe05c69d48cd039cd0e67aa8f13ac1cec168819b90643 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled@sha256:70d6f993bf715a031f027832a19cfb7f894df66c8b5eb40be0aaee820ad5d119 AS final
 WORKDIR /app
 
 # OCI 來源／版本標籤，讓映像可追溯回 commit 與 repo（VERSION/VCS_REF/IMAGE_SOURCE 皆為非機密建置資訊，由 CI 帶入）。
