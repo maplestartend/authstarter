@@ -8,7 +8,7 @@
 # digest 由 dependency-upgrade 流程（Dependabot docker 生態）定期更新。
 # 取得最新 digest：docker buildx imagetools inspect <image> --format '{{.Manifest.Digest}}'
 # ─────────────────────────────────────────────────────────────────────────────
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:ea8bde36c11b6e7eec2656d0e59101d4462f6bd630730f2c8201ed0572b295d5 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:ed034a8bf0b24ded0cbbac07e17825d8e9ebfe21e308191d0f7421eaf5ad4664 AS build
 WORKDIR /src
 
 # 1) 先只複製相依宣告（props/global.json/各 csproj 與 packages.lock.json），讓 restore 層
