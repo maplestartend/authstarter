@@ -11,6 +11,6 @@
 // Leave both empty to hide the button entirely.
 // ─────────────────────────────────────────────────────────────────────────────
 window.AUTHSTARTER_DEMO_CONFIG = {
-  demoEmail: "",
-  demoPassword: "",
+  demoEmail: "demo@authstarter.dev",
+  demoPassword: "Demo-AuthStarter-2026!",
 };

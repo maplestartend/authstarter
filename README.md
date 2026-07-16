@@ -20,7 +20,7 @@
 
 ## 🎮 Live Demo
 
-> **URL:** _to be updated after deployment_ (placeholder: `https://authstarter-api.onrender.com`) —
+> **URL:** **<https://authstarter-api.onrender.com>** —
 > deployed from [`render.yaml`](./render.yaml) following [`docs/deployment-render.md`](./docs/deployment-render.md).
 
 - **Demo UI** — the root URL **`/`** serves a hand-written, same-origin demo console
@@ -29,8 +29,9 @@
   register a **passkey and sign in passwordless** (WebAuthn — the reason the UI is served by the API
   itself: the challenge lives in a same-origin cookie), and create **AES-256-GCM-encrypted notes**.
 - **Demo account** — the deployment seeds a confirmed, ready-to-log-in demo user
-  (`Demo__SeedUser__*` flags): **Email / Password:** _to be updated after deployment_.
-  You can also register your own account — confirmation emails are sent for real.
+  (`Demo__SeedUser__*` flags): **Email / Password:** `demo@authstarter.dev` / `Demo-AuthStarter-2026!`.
+  Registration works too, but this demo sends mail through a test SMTP domain that only
+  delivers to the maintainer's inbox — start from the demo account instead.
 - **Interactive API docs** — Scalar UI at **`/scalar/v1`** (OpenAPI 3.1 at `/openapi/v1.json`),
   enabled in production via the opt-in `Docs__Enabled` flag.
 - **30-second tour:** open **`/`** → sign in with the demo account (or register your own) →

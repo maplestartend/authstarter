@@ -11,6 +11,7 @@ services:
     name: authstarter-api
     runtime: docker
     plan: free
+    region: singapore # match the Neon project region (ap-southeast-1)
     dockerfilePath: ./Dockerfile
     dockerContext: .
     # Existing readiness endpoint (checks Postgres connectivity). Render only

@@ -20,7 +20,7 @@
 
 ## 🎮 Live Demo
 
-> **網址：**_部署後更新_（佔位：`https://authstarter-api.onrender.com`）——
+> **網址：** **<https://authstarter-api.onrender.com>** ——
 > 依 [`docs/deployment-render.md`](./docs/deployment-render.zh-TW.md) 以 [`render.yaml`](./render.yaml) 部署。
 
 - **Demo UI**——根路徑 **`/`** 供應一個手寫的同源示範主控台（選配旗標 `Demo__Ui__Enabled`；
@@ -28,7 +28,8 @@
   掃 QR 啟用 **TOTP 2FA**、註冊 **passkey 並以它免密碼登入**（WebAuthn——這正是 UI 由 API
   自己供應的原因：challenge 存在同源 cookie 裡）、建立 **AES-256-GCM 加密筆記**。
 - **Demo 帳號**——部署會 seed 一個信箱已確認、可直接登入的示範帳號（`Demo__SeedUser__*` 旗標）：
-  **Email / 密碼：**_部署後更新_。你也可以自己註冊帳號——確認信是真的會寄出的。
+  **Email / 密碼：**`demo@authstarter.dev` / `Demo-AuthStarter-2026!`。註冊流程也能操作，
+  但本 demo 透過測試用 SMTP 網域寄信、只能送達維運者信箱——建議直接從 demo 帳號開始體驗。
 - **互動式 API 文件**——Scalar UI 在 **`/scalar/v1`**（OpenAPI 3.1 在 `/openapi/v1.json`），
   正式環境由選配的 `Docs__Enabled` 旗標開啟。
 - **30 秒導覽：**開 **`/`** → 用 demo 帳號登入（或自己註冊）→ 按 **Refresh tokens**、
