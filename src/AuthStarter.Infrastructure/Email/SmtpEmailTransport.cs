@@ -30,6 +30,10 @@ internal sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmai
         var socketOptions = smtp.UseStartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.Auto;
 
         using var client = new SmtpClient();
+        // MailKit 的 Timeout 是「每一步網路操作」（連線、每次讀寫）各自的逾時，預設約 120 秒：
+        // 出站 SMTP 被黑洞（如 PaaS 免費方案封鎖 SMTP 埠）時，第一步就會卡滿該時間，同步寄信的
+        // 請求（註冊等）跟著掛住。以設定值調低，讓失敗快速浮現到日誌。
+        client.Timeout = (int)TimeSpan.FromSeconds(smtp.TimeoutSeconds).TotalMilliseconds;
         await client.ConnectAsync(smtp.Host, smtp.Port, socketOptions, cancellationToken);
 
         if (!string.IsNullOrEmpty(smtp.UserName))

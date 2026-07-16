@@ -50,14 +50,28 @@ Render's own free Postgres expires after 30 days; Neon's free tier doesn't, so w
 The app **fails fast** in Production if `Email__Provider=Smtp` has no host (and `Logging` is forbidden
 outside Development — it would log confirmation/reset tokens). Fill the `Email__Smtp__*` variables:
 
+> ⚠️ **Render's free tier blocks outbound SMTP ports 25/465/587** (since Sept 2025,
+> [changelog](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports)).
+> The block **black-holes** the connection: nothing ever reaches the SMTP provider, the send only fails
+> after the SMTP timeout, and — because sending is deliberately best-effort — **registration still
+> returns 200**. The only trace is a `Failed to send` error in the Render logs. Use the provider's
+> **alternate port** (Resend `2587`, Brevo `2525` — same STARTTLS semantics), which is what the
+> blueprint ships with.
+
 | | **Resend** | **Brevo** |
 |---|---|---|
 | `Email__Smtp__Host` | `smtp.resend.com` | `smtp-relay.brevo.com` |
-| `Email__Smtp__Port` | `587` | `587` |
+| `Email__Smtp__Port` | `2587` (**not** `587` — blocked, see above) | `2525` (**not** `587` — blocked, see above) |
 | `Email__Smtp__UseStartTls` | `true` | `true` |
 | `Email__Smtp__UserName` | `resend` (literal) | your Brevo login email |
 | `Email__Smtp__Password` | a Resend API key | a Brevo SMTP key |
-| `Email__FromAddress` | a verified sender (or `onboarding@resend.dev` for testing) | a verified sender |
+| `Email__FromAddress` | a sender at a domain you verified in Resend | a verified sender |
+
+> ⚠️ **`onboarding@resend.dev` is a sandbox sender**: Resend delivers it **only to the Resend account
+> owner's own inbox** — any other recipient is rejected at send time (and, again, silently swallowed).
+> Fine for a first smoke test to your own address; useless for a public demo. To let arbitrary
+> visitors receive confirmation emails, verify a domain in Resend (a couple of DNS records) and put a
+> sender at that domain in `Email__FromAddress`.
 
 ## 3. Generate the three required keys
 
@@ -159,5 +173,13 @@ Data Protection key ring both need the schema; `/health/ready` stays unhealthy u
    email-confirmed, so no confirmation round-trip is needed).
 5. Logs (Render dashboard → Logs) show `Demo seed user created` on first boot and
    `Demo seed user already exists; skipping` on later restarts — the seed is idempotent.
+6. **Email round-trip** — the health check can't cover SMTP, so test it explicitly: register with a
+   fresh address you own; the response should come back **within a few seconds** and the confirmation
+   email should arrive. Failure signatures (invisible in the UI — sending is best-effort by design):
+   a register request that stalls for the SMTP timeout (~10 s) plus a `Failed to send` error in the
+   Render logs means the SMTP egress/credentials are broken; no error log but no mail means check the
+   Resend/Brevo dashboard and the spam folder. Note that re-registering the same address never
+   re-sends (anti-enumeration) — use the "resend confirmation" button on the register screen (or
+   `POST /api/v1/auth/resend-confirmation` in Scalar) instead.
 
 ← back to the [README](../README.md) · see also [`deployment.md`](./deployment.md), [`configuration.md`](./configuration.md)

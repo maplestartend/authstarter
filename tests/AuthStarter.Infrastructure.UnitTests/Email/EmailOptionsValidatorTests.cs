@@ -5,8 +5,9 @@ using Microsoft.Extensions.Hosting;
 namespace AuthStarter.Infrastructure.UnitTests.Email;
 
 /// <summary>
-/// EmailOptionsValidator 的測試：驗證兩道啟動期防線——(1) 非開發環境一律禁止 Logging 傳輸器
-/// （避免把含 token 的連結寫進日誌）；(2) Smtp 但缺 Host 即失敗。
+/// EmailOptionsValidator 的測試：驗證三道啟動期防線——(1) 非開發環境一律禁止 Logging 傳輸器
+/// （避免把含 token 的連結寫進日誌）；(2) Smtp 但缺 Host 即失敗；(3) Smtp 時 Port／TimeoutSeconds
+/// 超出範圍即失敗（巢狀物件不受 ValidateDataAnnotations 覆蓋，範圍規則在 validator 裡）。
 /// </summary>
 public sealed class EmailOptionsValidatorTests
 {
@@ -61,5 +62,55 @@ public sealed class EmailOptionsValidatorTests
         var result = Validator("Production").Validate(null, options);
 
         Assert.True(result.Succeeded);
+    }
+
+    // 注意：OptionsBuilder.ValidateDataAnnotations() 不會遞迴驗證巢狀物件，
+    // 所以 SmtpOptions 的欄位範圍必須由本 validator 把關（放屬性上的 [Range] 不會生效）。
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(65536)]
+    public void Smtp_WithPortOutOfRange_Fails(int port)
+    {
+        var options = new EmailOptions
+        {
+            Provider = EmailProvider.Smtp,
+            Smtp = new SmtpOptions { Host = "smtp.example.com", Port = port },
+        };
+
+        var result = Validator("Production").Validate(null, options);
+
+        Assert.True(result.Failed);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    [InlineData(301)]
+    public void Smtp_WithTimeoutSecondsOutOfRange_Fails(int timeoutSeconds)
+    {
+        var options = new EmailOptions
+        {
+            Provider = EmailProvider.Smtp,
+            Smtp = new SmtpOptions { Host = "smtp.example.com", TimeoutSeconds = timeoutSeconds },
+        };
+
+        var result = Validator("Production").Validate(null, options);
+
+        Assert.True(result.Failed);
+    }
+
+    [Fact]
+    public void Smtp_DefaultPortAndTimeout_Succeed()
+    {
+        var options = new EmailOptions
+        {
+            Provider = EmailProvider.Smtp,
+            Smtp = new SmtpOptions { Host = "smtp.example.com" },
+        };
+
+        Assert.Equal(10, options.Smtp.TimeoutSeconds);
+        Assert.True(Validator("Production").Validate(null, options).Succeeded);
     }
 }

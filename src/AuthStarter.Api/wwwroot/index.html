@@ -126,9 +126,14 @@
         <div id="reg-done" class="status-panel" hidden>
           <p class="status-ok" role="status" id="reg-done-msg"></p>
           <p class="hint">The response is intentionally the same whether or not the email already exists
-            (anti-enumeration). If this demo deployment has no real SMTP behind it, the confirmation link is
-            written to the server log instead — or just sign in with the demo account.</p>
-          <button type="button" class="btn btn-outline" data-view="signin">Go to sign in</button>
+            (anti-enumeration), and re-submitting the register form never re-sends. No email after a minute?
+            Check your spam folder, then use “Resend confirmation email” — or just sign in with the demo
+            account. (Local dev uses the Logging provider: the link lands in the server log instead.)</p>
+          <p class="form-msg" id="resend-msg" role="alert" hidden></p>
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline" id="btn-resend-confirmation">Resend confirmation email</button>
+            <button type="button" class="btn btn-ghost" data-view="signin">Go to sign in</button>
+          </div>
         </div>
       </div>
     </section>

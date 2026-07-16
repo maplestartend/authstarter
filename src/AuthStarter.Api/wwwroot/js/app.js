@@ -119,6 +119,9 @@ const VIEWS = ["signin", "2fa", "register", "forgot", "reset", "confirm", "dashb
 
 function show(name, { focusHeading = true } = {}) {
   for (const view of VIEWS) $(`view-${view}`).hidden = view !== name;
+  // Returning to the register view: drop any stale resend-confirmation result
+  // (the completed reg-done panel itself persists on purpose).
+  if (name === "register") hideMsg($("resend-msg"));
   // Leaving an email-link landing path (/confirm-email, /reset-password): clean the URL
   // so a reload lands on the normal entry view and the token drops out of the address bar.
   if (location.pathname !== "/" && name !== "confirm" && name !== "reset") {
@@ -237,6 +240,30 @@ $("form-register").addEventListener("submit", async (event) => {
       showMsg(msg, error.message);
     }
   });
+});
+
+// Recovery path when the confirmation email never arrived (spam, SMTP hiccup):
+// re-submitting the register form never re-sends (anti-enumeration short-circuit),
+// so the only way to get another email is the resend-confirmation endpoint.
+// The response is the same neutral 200 message regardless of account state.
+$("btn-resend-confirmation").addEventListener("click", async () => {
+  const button = $("btn-resend-confirmation");
+  const msg = $("resend-msg");
+  hideMsg(msg);
+  await withBusy(button, async () => {
+    try {
+      const response = await api("/auth/resend-confirmation", {
+        method: "POST",
+        body: { email: $("reg-email").value.trim() },
+      });
+      showMsg(msg, response.message, true);
+    } catch (error) {
+      showMsg(msg, error.message);
+    }
+  });
+  // Disabling the focused button drops focus to <body>; restore it so keyboard
+  // users stay where they acted.
+  button.focus();
 });
 
 // ── Forgot password ──────────────────────────────────────────────────────────

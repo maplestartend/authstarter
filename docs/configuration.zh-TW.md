@@ -71,6 +71,7 @@ Legend：**🔒 = secret**（絕不 commit）；*dev-only* = 一個在正式環�
 | `Email__Smtp__UseStartTls` | | `true` | |
 | `Email__Smtp__UserName` | | — | |
 | `Email__Smtp__Password` | 🔒 | — | secret |
+| `Email__Smtp__TimeoutSeconds` | | `10` | 範圍 1–300——SMTP 對話中**每一步網路操作**（連線、每次讀／寫）各自的逾時（一次寄信含多個來回，最壞總時長為其數倍）。MailKit 自身預設每步約 120s；出站 SMTP 被黑洞時，註冊會同步掛滿該時間 |
 | `App__PublicBaseUrl` | | `https://authstarter.local`（dev：`http://localhost:5080`） | 必填、須為絕對的 http/https URL |
 | `App__EmailConfirmationPath` | | `/confirm-email` | |
 | `App__PasswordResetPath` | | `/reset-password` | |
@@ -111,7 +112,7 @@ CORS 的 credentials 是刻意**不**啟用的（token 是透過 `Authorization`
 當下列任一項缺少或無效時，啟動會中止（而不是繼續提供服務）：JWT signing key（缺少／非 base64／
 < 32 bytes）、AES DEK 或 blind-index key（缺少／長度錯誤）、`ActiveKeyId` 未存在於
 `Keys` 中、`Email:Provider=Smtp` 卻 host 為空、**在 Development 以外設定 `Email:Provider=Logging`**、無效的
-`App:PublicBaseUrl`、超出範圍的 token 存活時間／rate-limit 值、啟用狀態下 `RefreshTokenCleanup:Interval ≤ 0`、
+`App:PublicBaseUrl`、超出範圍的 SMTP 埠／SMTP 逾時／token 存活時間／rate-limit 值、啟用狀態下 `RefreshTokenCleanup:Interval ≤ 0`、
 啟用了 `Demo:SeedUser` 卻 email／密碼為空（或密碼被 Identity 政策拒絕），
 或是無效的 CORS origin／proxy IP／CIDR／OTLP endpoint。
 

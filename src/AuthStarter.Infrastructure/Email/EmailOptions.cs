@@ -43,8 +43,11 @@ public sealed class SmtpOptions
     /// <summary>SMTP 主機名稱（Provider 為 Smtp 時必填）。</summary>
     public string Host { get; set; } = string.Empty;
 
-    /// <summary>SMTP 埠（587=submission+STARTTLS、465=SSL、25=明文）。</summary>
-    [Range(1, 65535)]
+    /// <summary>
+    /// SMTP 埠（587=submission+STARTTLS、465=SSL、25=明文；多數供應商另提供 2587／2465 等替代埠，
+    /// 供 25/465/587 出站被主機商封鎖的環境使用）。範圍驗證在 <see cref="EmailOptionsValidator"/>——
+    /// 巢狀物件不會被 <c>ValidateDataAnnotations()</c> 驗到，屬性上的 [Range] 不生效。
+    /// </summary>
     public int Port { get; set; } = 587;
 
     /// <summary>是否使用 STARTTLS 升級連線（埠 587 的典型設定）。</summary>
@@ -55,4 +58,12 @@ public sealed class SmtpOptions
 
     /// <summary>SMTP 密碼（機密；僅來自 env / user-secrets / KMS）。</summary>
     public string? Password { get; set; }
+
+    /// <summary>
+    /// SMTP 對話中<strong>每一步網路操作</strong>（TCP 連線、每次讀／寫）各自的逾時秒數——非整條對話的
+    /// 總上限；一次寄信含多個來回，最壞總時長為其數倍。MailKit 預設約 120 秒——當出站 SMTP 被主機商
+    /// 黑洞（如 PaaS 免費方案封鎖 SMTP 埠）時，第一步連線／讀取就會卡滿該時間，註冊等請求同步掛住；
+    /// 此上限讓失敗快速浮現。
+    /// </summary>
+    public int TimeoutSeconds { get; set; } = 10;
 }

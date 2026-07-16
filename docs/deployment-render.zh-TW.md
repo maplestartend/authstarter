@@ -49,14 +49,26 @@ Render 自家的免費 Postgres 30 天後會過期；Neon 免費層不會，所�
 在 Production 若 `Email__Provider=Smtp` 卻沒有 host，app 會**快速失敗**（而 `Logging` 在
 Development 之外一律被禁止——它會把確認／重設 token 記進日誌）。把 `Email__Smtp__*` 填好：
 
+> ⚠️ **Render 免費層封鎖出站 SMTP 埠 25/465/587**（2025 年 9 月起，
+> [changelog](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports)）。
+> 這個封鎖是**黑洞**式的：連線根本到不了 SMTP 供應商、寄送要等到 SMTP 逾時才失敗，而且——因為
+> 寄信刻意採盡力而為語意——**註冊照樣回 200**。唯一的痕跡是 Render 日誌裡的 `Failed to send`
+> 錯誤。請改用供應商的**替代埠**（Resend `2587`、Brevo `2525`——STARTTLS 語意與 587 相同）；
+> blueprint 出廠就是這樣設定的。
+
 | | **Resend** | **Brevo** |
 |---|---|---|
 | `Email__Smtp__Host` | `smtp.resend.com` | `smtp-relay.brevo.com` |
-| `Email__Smtp__Port` | `587` | `587` |
+| `Email__Smtp__Port` | `2587`（**不是** `587`——被封鎖，見上方說明） | `2525`（**不是** `587`——被封鎖，見上方說明） |
 | `Email__Smtp__UseStartTls` | `true` | `true` |
 | `Email__Smtp__UserName` | `resend`（就是這個字面值） | 你的 Brevo 登入 email |
 | `Email__Smtp__Password` | 一把 Resend API key | 一把 Brevo SMTP key |
-| `Email__FromAddress` | 已驗證的寄件者（或測試用 `onboarding@resend.dev`） | 已驗證的寄件者 |
+| `Email__FromAddress` | 你在 Resend 已驗證網域下的寄件者 | 已驗證的寄件者 |
+
+> ⚠️ **`onboarding@resend.dev` 是沙盒寄件者**：Resend 只會把它投遞到 **Resend 帳號持有者本人的
+> 信箱**——寄給任何其他收件者都會在寄送當下被拒（同樣被靜默吞掉）。拿來對自己的信箱做第一次
+> 冒煙測試可以；對公開 demo 毫無用處。要讓任意訪客收到確認信，請在 Resend 驗證一個網域
+>（加幾筆 DNS 紀錄即可），並把 `Email__FromAddress` 改成該網域下的寄件者。
 
 ## 3. 產生三把必要金鑰
 
@@ -156,5 +168,11 @@ artifact（或本機 `make bundle`），在任一台 linux-x64 機器上執行�
    不需要跑確認流程）。
 5. 日誌（Render dashboard → Logs）首次開機顯示 `Demo seed user created`、之後的重啟顯示
    `Demo seed user already exists; skipping`——seed 是冪等的。
+6. **信件來回測試**——健康檢查涵蓋不到 SMTP，要另外驗證：用一個你自己的全新信箱註冊；
+   回應應該**幾秒內**就回來，且確認信會寄達。故障的兩種特徵（UI 上完全看不出來——寄信刻意
+   採盡力而為語意）：註冊請求卡住約 SMTP 逾時的時間（~10 秒）且 Render 日誌出現
+   `Failed to send` 錯誤＝SMTP 出站／憑證壞了；沒有錯誤日誌但也沒收到信＝去 Resend/Brevo
+   後台與垃圾郵件匣查。注意：用同一個信箱重複註冊**永遠不會**補寄（防列舉設計）——請改用
+   註冊畫面上的「重寄確認信」按鈕（或在 Scalar 打 `POST /api/v1/auth/resend-confirmation`）。
 
 ← 回到 [README](../README.zh-TW.md) · 另見 [`deployment.md`](./deployment.zh-TW.md)、[`configuration.md`](./configuration.zh-TW.md)

@@ -51,14 +51,21 @@ services:
         value: authstarter-api.onrender.com # ← your Render host (no scheme)
 
       # ── Email (Resend / Brevo free SMTP; see the guide) ────────────────────
+      # ⚠ Render FREE services block outbound SMTP ports 25/465/587 (since
+      # 2025-09): connections are black-holed (they hang until timeout, mail
+      # never leaves, yet registration still returns 200 — send is best-effort).
+      # Resend's alternate port 2587 (same STARTTLS semantics as 587) is open.
       - key: Email__Provider
         value: Smtp
+      # ⚠ onboarding@resend.dev is Resend's sandbox sender: it delivers ONLY to
+      # the Resend account owner's own inbox. To email arbitrary visitors,
+      # verify a domain in Resend and put a sender at that domain here.
       - key: Email__FromAddress
         value: onboarding@resend.dev # ← your verified sender
       - key: Email__Smtp__Host
         value: smtp.resend.com
       - key: Email__Smtp__Port
-        value: "587"
+        value: "2587" # NOT 587 — blocked on the free tier, see note above
       - key: Email__Smtp__UseStartTls
         value: "true"
       - key: Email__Smtp__UserName

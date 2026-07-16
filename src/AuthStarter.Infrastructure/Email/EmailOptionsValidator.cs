@@ -10,8 +10,9 @@ namespace AuthStarter.Infrastructure.Email;
 /// <item><strong>非開發環境一律禁止 <see cref="EmailProvider.Logging"/></strong>——這是與設定無關的硬防線：
 /// <see cref="LoggingEmailTransport"/> 會把含 token 的確認／重設連結寫進日誌，正式環境誤用形同把可重設密碼的
 /// 機密外洩到日誌。即使有人誤設 <c>Email:Provider=Logging</c>，也會在啟動時即失敗，而非僅靠註解約束。</item>
+/// <item>Smtp 時的 Port／TimeoutSeconds 範圍。DataAnnotations 只覆蓋<strong>頂層</strong>欄位（如 FromAddress）；
+/// <c>ValidateDataAnnotations()</c> 不會遞迴進巢狀的 <see cref="SmtpOptions"/>，所以巢狀欄位的範圍規則放這裡。</item>
 /// </list>
-/// （DataAnnotations 已覆蓋 FromAddress／Port 等欄位；此處只補條件式規則。）
 /// </summary>
 internal sealed class EmailOptionsValidator(IHostEnvironment environment) : IValidateOptions<EmailOptions>
 {
@@ -25,10 +26,25 @@ internal sealed class EmailOptionsValidator(IHostEnvironment environment) : IVal
                 + "links (with tokens) to logs. Use 'Smtp' outside Development.");
         }
 
-        if (options.Provider == EmailProvider.Smtp && string.IsNullOrWhiteSpace(options.Smtp.Host))
+        if (options.Provider == EmailProvider.Smtp)
         {
-            return ValidateOptionsResult.Fail(
-                "Email:Smtp:Host is required when Email:Provider is 'Smtp'.");
+            if (string.IsNullOrWhiteSpace(options.Smtp.Host))
+            {
+                return ValidateOptionsResult.Fail(
+                    "Email:Smtp:Host is required when Email:Provider is 'Smtp'.");
+            }
+
+            if (options.Smtp.Port is < 1 or > 65535)
+            {
+                return ValidateOptionsResult.Fail(
+                    "Email:Smtp:Port must be between 1 and 65535.");
+            }
+
+            if (options.Smtp.TimeoutSeconds is < 1 or > 300)
+            {
+                return ValidateOptionsResult.Fail(
+                    "Email:Smtp:TimeoutSeconds must be between 1 and 300.");
+            }
         }
 
         return ValidateOptionsResult.Success;
