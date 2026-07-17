@@ -41,7 +41,7 @@
         <p class="lead">Every control on this page calls the real API — JWT access tokens, rotating
           refresh tokens, TOTP 2FA, passkeys and field-level encryption, live.</p>
 
-        <form id="form-signin" novalidate>
+        <form id="form-signin">
           <div class="field">
             <label for="signin-email">Email</label>
             <input id="signin-email" name="email" type="email" autocomplete="username webauthn" required />
@@ -81,7 +81,7 @@
         <h2 id="h-2fa">Two-factor verification</h2>
         <p class="lead">Password accepted — this account has TOTP 2FA enabled, so the login is two-stage.
           The server issued a short-lived MFA token instead of real tokens.</p>
-        <form id="form-2fa" novalidate>
+        <form id="form-2fa">
           <div class="field">
             <label for="tfa-code" id="tfa-code-label">6-digit authenticator code</label>
             <input id="tfa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
@@ -106,7 +106,7 @@
       <div class="card auth-card">
         <h2 id="h-register">Create an account</h2>
         <p class="lead">Registration sends a real confirmation email; unconfirmed accounts cannot sign in.</p>
-        <form id="form-register" novalidate>
+        <form id="form-register">
           <div class="field">
             <label for="reg-email">Email</label>
             <input id="reg-email" name="email" type="email" autocomplete="email" required />
@@ -144,7 +144,7 @@
         <h2 id="h-forgot">Forgot password</h2>
         <p class="lead">A reset link (valid for one hour) is emailed if the account exists — the response
           never reveals whether it does.</p>
-        <form id="form-forgot" novalidate>
+        <form id="form-forgot">
           <div class="field">
             <label for="forgot-email">Email</label>
             <input id="forgot-email" name="email" type="email" autocomplete="email" required />
@@ -163,7 +163,7 @@
     <section id="view-reset" class="view view-narrow" hidden aria-labelledby="h-reset">
       <div class="card auth-card">
         <h2 id="h-reset">Reset your password</h2>
-        <form id="form-reset" novalidate>
+        <form id="form-reset">
           <div class="field">
             <label for="reset-password">New password</label>
             <input id="reset-password" name="newPassword" type="password" autocomplete="new-password"
@@ -174,6 +174,7 @@
           <p class="form-msg" id="reset-msg" role="alert" hidden></p>
           <div class="btn-row">
             <button type="submit" class="btn btn-primary">Set new password</button>
+            <button type="button" class="btn btn-ghost" data-view="signin">Back to sign in</button>
           </div>
         </form>
         <div id="reset-done" class="status-panel" hidden>
@@ -187,7 +188,7 @@
     <section id="view-confirm" class="view view-narrow" hidden aria-labelledby="h-confirm">
       <div class="card auth-card">
         <h2 id="h-confirm">Email confirmation</h2>
-        <p class="form-msg" id="confirm-msg" role="status">Confirming your email address…</p>
+        <p class="form-msg is-info" id="confirm-msg" role="status">Confirming your email address…</p>
         <div class="btn-row">
           <button type="button" class="btn btn-primary" data-view="signin">Go to sign in</button>
         </div>
@@ -223,7 +224,7 @@
           <h3 id="h-session">Session &amp; tokens <span class="h-note">POST /auth/refresh</span></h3>
           <dl class="props">
             <div><dt>Access token</dt><dd class="mono" id="token-access">…</dd></div>
-            <div><dt>Expires in</dt><dd><span class="mono countdown" id="token-countdown" role="timer">…</span></dd></div>
+            <div><dt>Expires in</dt><dd><span class="mono countdown" id="token-countdown" role="timer" aria-label="Access token time remaining">…</span></dd></div>
             <div><dt>Refresh token</dt><dd class="mono" id="token-refresh">…</dd></div>
           </dl>
           <p class="form-msg" id="session-msg" role="status" hidden></p>
@@ -255,7 +256,7 @@
             <dl class="props">
               <div><dt>Shared key</dt><dd class="mono wrap" id="tfa-sharedkey"></dd></div>
             </dl>
-            <form id="form-tfa-confirm" novalidate>
+            <form id="form-tfa-confirm">
               <div class="field">
                 <label for="tfa-confirm-code">Code from your authenticator app</label>
                 <input id="tfa-confirm-code" type="text" inputmode="numeric" autocomplete="one-time-code"
@@ -269,12 +270,12 @@
           </div>
 
           <div id="tfa-recovery-codes" hidden>
-            <p class="status-ok" role="status">2FA is enabled. Save these one-time recovery codes now —
+            <p class="status-ok" role="status" id="tfa-recovery-heading">2FA is enabled. Save these one-time recovery codes now —
               the server stores only hashes and can never show them again:</p>
             <ul class="code-list mono" id="tfa-recovery-list"></ul>
           </div>
 
-          <form id="form-tfa-disable" hidden novalidate>
+          <form id="form-tfa-disable" hidden>
             <div class="field">
               <label for="tfa-disable-code">TOTP or recovery code</label>
               <input id="tfa-disable-code" type="text" inputmode="numeric" autocomplete="one-time-code"
@@ -293,12 +294,11 @@
           <h3 id="h-passkeys">Passkeys (WebAuthn) <span class="h-note">/auth/passkeys</span></h3>
           <p class="form-msg" id="passkey-msg" role="alert" hidden></p>
           <ul class="item-list" id="passkey-list" aria-label="Registered passkeys"></ul>
-          <p class="hint" id="passkey-empty" hidden>No passkeys yet — register one below, then sign out and try
-            “Sign in with a passkey”.</p>
-          <form id="form-passkey-register" novalidate>
+          <p class="hint" id="passkey-empty">Loading…</p>
+          <form id="form-passkey-register">
             <div class="field">
               <label for="passkey-name">Name for the new passkey <span class="optional">(optional)</span></label>
-              <input id="passkey-name" type="text" maxlength="200" autocomplete="off" placeholder="e.g. This laptop" />
+              <input id="passkey-name" type="text" maxlength="64" autocomplete="off" placeholder="e.g. This laptop" />
             </div>
             <div class="btn-row">
               <button type="submit" class="btn btn-primary">Register a passkey</button>
@@ -316,7 +316,7 @@
             encryption, per-field AAD binding) — the database only ever sees ciphertext. What you read back
             below has been decrypted on the server for you, the verified owner.</p>
           <div class="notes-layout">
-            <form id="form-note-create" novalidate>
+            <form id="form-note-create" novalidate><!-- novalidate kept on purpose: shows the server-side FluentValidation errors -->
               <div class="field">
                 <label for="note-title">Title</label>
                 <input id="note-title" type="text" maxlength="200" required />
@@ -348,7 +348,8 @@
             <div class="notes-browse">
               <h4>Your notes</h4>
               <ul class="item-list" id="note-list" aria-label="Your notes"></ul>
-              <p class="hint" id="note-empty" hidden>No notes yet.</p>
+              <p class="hint" id="note-empty">Loading…</p>
+              <button type="button" class="btn btn-outline btn-small" id="btn-notes-more" hidden>Load more</button>
               <div class="note-detail" id="note-detail" hidden>
                 <h4 id="note-detail-title"></h4>
                 <p class="note-meta mono" id="note-detail-meta"></p>

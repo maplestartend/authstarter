@@ -19,6 +19,9 @@
   --danger-ink: #2b0d08;
   --warn: #ffc66b;
   --focus: #7cc7ff;
+  /* Input borders need >= 3:1 against the card surface (WCAG 1.4.11) — the
+     regular --border-strong only reaches ~1.8:1 there. */
+  --border-input: #5b7089;
   --radius: 10px;
   --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
@@ -55,6 +58,8 @@ body {
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+::selection { background: var(--accent); color: var(--accent-ink); }
 
 .skip-link {
   position: absolute;
@@ -141,8 +146,10 @@ main {
 .view-narrow { max-width: 30rem; margin: 0 auto; }
 
 .grid {
+  /* Cap at 2 columns (26rem min within the 72rem shell): 4 cards make a clean
+     2×2; 3 columns would leave one orphan card next to a large empty cell. */
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
   gap: 1.25rem;
   align-items: start;
 }
@@ -216,7 +223,7 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   font: inherit;
   color: var(--text);
   background: var(--bg-inset);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border-input);
   border-radius: 8px;
 }
 .field input:focus-visible,
@@ -252,6 +259,20 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
 }
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
+/* In-flight feedback: withBusy() adds .is-busy while an API call runs. Matters
+   most on the free-tier demo, where a cold start can hold a request ~50 s. */
+.btn.is-busy::after {
+  content: "";
+  width: 0.9em;
+  height: 0.9em;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: btn-spin 0.8s linear infinite;
+}
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+
 .btn-primary { background: var(--accent); color: var(--accent-ink); }
 .btn-primary:hover:not(:disabled) { background: var(--accent-strong); }
 
@@ -263,6 +284,8 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
 
 .btn-danger { background: transparent; color: var(--danger); border-color: var(--danger); }
 .btn-danger:hover:not(:disabled) { background: var(--danger); color: var(--danger-ink); }
+/* Two-step destructive confirm: the first click "arms" the button. */
+.btn-danger.is-armed { background: var(--danger); color: var(--danger-ink); }
 
 .btn-block { width: 100%; }
 .btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.25rem; }
@@ -324,6 +347,12 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   background: rgba(70, 211, 154, 0.08);
   color: var(--accent-strong);
 }
+/* Neutral variant for in-progress text (the plain .form-msg reads as an error). */
+.form-msg.is-info {
+  border-color: var(--border-strong);
+  background: var(--bg-inset);
+  color: var(--text-muted);
+}
 
 .status-ok { color: var(--accent-strong); font-size: 0.92rem; }
 .status-panel { margin-top: 0.5rem; }
@@ -383,6 +412,17 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
 }
 .item-list .item-main { min-width: 0; overflow-wrap: anywhere; }
 .item-list .item-sub { display: block; color: var(--text-muted); font-size: 0.78rem; }
+/* Keep row buttons (e.g. passkey Remove) right-aligned even after a wrap. */
+.item-list li > .btn { margin-left: auto; }
+/* Long unbroken titles: clamp to two lines instead of flooding the list. */
+.item-list .linklike {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 
 .qr-figure { margin: 0 0 0.75rem; text-align: center; }
 .qr-figure svg { width: min(11rem, 70%); height: auto; background: #ffffff; padding: 8px; border-radius: 8px; }
@@ -403,8 +443,12 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   background: var(--bg-inset);
   padding: 0.9rem 1rem;
   margin-top: 0.75rem;
+  /* A 10 000-char note must scroll inside its panel, not stretch the page. */
+  max-height: 26rem;
+  overflow-y: auto;
 }
-.note-meta { color: var(--text-muted); font-size: 0.75rem; margin: 0.1rem 0 0.5rem; }
+.note-detail h4 { overflow-wrap: anywhere; }
+.note-meta { color: var(--text-muted); font-size: 0.75rem; margin: 0.1rem 0 0.5rem; overflow-wrap: anywhere; }
 .note-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ── Motion preferences ────────────────────────────────────────────────── */

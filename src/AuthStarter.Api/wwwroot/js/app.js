@@ -28,6 +28,8 @@ let session = null;
 let mfaChallenge = null;
 let countdownTimer = null;
 let refreshPromise = null;
+/** Keyset cursor for the next page of notes; null = no more pages. */
+let notesCursor = null;
 
 function loadSession() {
   try {
@@ -57,6 +59,8 @@ function refreshTokens() {
   refreshPromise ??= api("/auth/refresh", { method: "POST", body: { refreshToken: session.refreshToken } })
     .then((tokens) => {
       applyTokens(tokens);
+      // Keep the Session card honest: the displayed pair was just rotated.
+      renderTokens();
       return tokens;
     })
     .finally(() => {
@@ -71,7 +75,17 @@ async function authedApi(path, options = {}) {
     return await api(path, { ...options, token: session.accessToken });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401 && session?.refreshToken) {
-      await refreshTokens();
+      try {
+        await refreshTokens();
+      } catch (refreshError) {
+        // The refresh token itself is dead (expired / revoked / reuse-detected):
+        // the session cannot recover — sign out instead of leaving a dashboard
+        // where every button fails with a cryptic refresh-token error.
+        if (refreshError instanceof ApiError && (refreshError.status === 401 || refreshError.status === 400)) {
+          forceSignOut("Your session has expired — please sign in again.");
+        }
+        throw refreshError;
+      }
       return api(path, { ...options, token: session.accessToken });
     }
     throw error;
@@ -81,22 +95,45 @@ async function authedApi(path, options = {}) {
 // ── Small UI helpers ─────────────────────────────────────────────────────────
 
 function showMsg(el, text, ok = false) {
-  el.textContent = text;
   el.classList.toggle("is-ok", ok);
+  // Live regions only announce mutations that happen while the element is in
+  // the accessibility tree — un-hide the (empty) region first, fill it on the
+  // next frame so screen readers reliably speak the message.
+  el.textContent = "";
   el.hidden = false;
+  requestAnimationFrame(() => {
+    el.textContent = text;
+  });
 }
 
 function hideMsg(...els) {
-  for (const el of els) el.hidden = true;
+  for (const el of els) {
+    el.hidden = true;
+    el.textContent = "";
+  }
 }
 
-/** Disable a button for the duration of an async task (prevents double submits). */
+/** Move focus to an arbitrary element (e.g. a message or panel heading). */
+function focusEl(el) {
+  el.setAttribute("tabindex", "-1");
+  el.focus({ preventScroll: true });
+}
+
+/** Disable a button (with a spinner) for the duration of an async task. */
 async function withBusy(button, task) {
-  if (button) button.disabled = true;
+  if (button) {
+    button.disabled = true;
+    button.classList.add("is-busy");
+    button.setAttribute("aria-busy", "true");
+  }
   try {
     return await task();
   } finally {
-    if (button) button.disabled = false;
+    if (button) {
+      button.disabled = false;
+      button.classList.remove("is-busy");
+      button.removeAttribute("aria-busy");
+    }
   }
 }
 
@@ -117,11 +154,23 @@ function formatDate(value) {
 
 const VIEWS = ["signin", "2fa", "register", "forgot", "reset", "confirm", "dashboard"];
 
+// Transient messages that should not survive leaving-and-re-entering a view.
+const VIEW_MSGS = {
+  signin: ["signin-msg", "passkey-login-msg"],
+  register: ["reg-msg", "resend-msg"],
+  forgot: ["forgot-msg", "forgot-done"],
+  "2fa": ["tfa-msg"],
+};
+
 function show(name, { focusHeading = true } = {}) {
   for (const view of VIEWS) $(`view-${view}`).hidden = view !== name;
-  // Returning to the register view: drop any stale resend-confirmation result
-  // (the completed reg-done panel itself persists on purpose).
-  if (name === "register") hideMsg($("resend-msg"));
+  for (const id of VIEW_MSGS[name] ?? []) hideMsg($(id));
+  // Re-entering the register view restores the form, so a second account can be
+  // registered in the same tab (the done-panel otherwise sticks forever).
+  if (name === "register") {
+    $("form-register").hidden = false;
+    $("reg-done").hidden = true;
+  }
   // Leaving an email-link landing path (/confirm-email, /reset-password): clean the URL
   // so a reload lands on the normal entry view and the token drops out of the address bar.
   if (location.pathname !== "/" && name !== "confirm" && name !== "reset") {
@@ -221,6 +270,19 @@ $("form-2fa").addEventListener("submit", async (event) => {
   });
 });
 
+// Recovery codes are letters + a dash (XXXXX-XXXXX): switch the label and the
+// mobile keyboard along with the checkbox, or phones only offer digits.
+$("tfa-recovery").addEventListener("change", (event) => {
+  const isRecovery = event.target.checked;
+  $("tfa-code-label").textContent = isRecovery
+    ? "Recovery code (like XXXXX-XXXXX)"
+    : "6-digit authenticator code";
+  const code = $("tfa-code");
+  code.inputMode = isRecovery ? "text" : "numeric";
+  code.value = "";
+  code.focus();
+});
+
 // ── Register ─────────────────────────────────────────────────────────────────
 
 $("form-register").addEventListener("submit", async (event) => {
@@ -235,7 +297,14 @@ $("form-register").addEventListener("submit", async (event) => {
       });
       $("form-register").hidden = true;
       $("reg-done").hidden = false;
-      $("reg-done-msg").textContent = response.message;
+      const done = $("reg-done-msg");
+      done.textContent = "";
+      requestAnimationFrame(() => {
+        done.textContent = response.message;
+      });
+      // The form (and the focused submit button) just disappeared — anchor
+      // keyboard/screen-reader users on the outcome.
+      focusEl(done);
     } catch (error) {
       showMsg(msg, error.message);
     }
@@ -278,8 +347,7 @@ $("form-forgot").addEventListener("submit", async (event) => {
         method: "POST",
         body: { email: $("forgot-email").value.trim() },
       });
-      $("forgot-done").textContent = response.message;
-      $("forgot-done").hidden = false;
+      showMsg($("forgot-done"), response.message, true);
     } catch (error) {
       showMsg(msg, error.message);
     }
@@ -295,13 +363,17 @@ async function handleConfirmEmailLanding() {
   const token = params.get("token");
   const msg = $("confirm-msg");
   if (!userId || !token) {
+    msg.classList.remove("is-info");
     msg.textContent = "This confirmation link is incomplete — please use the link from the email.";
     return;
   }
   try {
     const response = await api("/auth/confirm-email", { method: "POST", body: { userId, token } });
+    msg.classList.remove("is-info");
+    msg.classList.add("is-ok");
     msg.textContent = response.message;
   } catch (error) {
+    msg.classList.remove("is-info");
     msg.textContent = error.message;
   }
 }
@@ -312,12 +384,13 @@ function handleResetPasswordLanding() {
   const token = params.get("token");
   show("reset", { focusHeading: false });
   const msg = $("reset-msg");
-  if (!email || !token) {
-    showMsg(msg, "This reset link is incomplete — please use the link from the email.");
-    return;
-  }
+  const valid = Boolean(email && token);
+  // The listener is registered unconditionally: without it, submitting falls
+  // back to the browser's native GET submit, which would leak the new password
+  // into the URL, browser history and server access logs.
   $("form-reset").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!valid) return;
     hideMsg(msg);
     await withBusy(submitButtonOf(event.target), async () => {
       try {
@@ -327,12 +400,22 @@ function handleResetPasswordLanding() {
         });
         $("form-reset").hidden = true;
         $("reset-done").hidden = false;
-        $("reset-done-msg").textContent = response.message;
+        const done = $("reset-done-msg");
+        done.textContent = "";
+        requestAnimationFrame(() => {
+          done.textContent = response.message;
+        });
+        focusEl(done);
       } catch (error) {
         showMsg(msg, error.message);
       }
     });
   });
+  if (!valid) {
+    showMsg(msg, "This reset link is incomplete — please use the link from the email.");
+    $("reset-password").disabled = true;
+    submitButtonOf($("form-reset")).disabled = true;
+  }
 }
 
 // ── Passkey sign-in (usernameless or email-hinted) ───────────────────────────
@@ -365,8 +448,8 @@ $("btn-passkey-login").addEventListener("click", async () => {
 
 // ── Dashboard ────────────────────────────────────────────────────────────────
 
-async function enterDashboard() {
-  show("dashboard");
+async function enterDashboard({ focusHeading = true } = {}) {
+  show("dashboard", { focusHeading });
   hideMsg($("dash-msg"), $("session-msg"), $("tfa-card-msg"), $("passkey-msg"), $("note-msg"));
   renderTokens();
   try {
@@ -453,18 +536,61 @@ $("btn-signout").addEventListener("click", async () => {
     } catch {
       // Ignore — local sign-out proceeds regardless.
     }
-    forceSignOut();
+    forceSignOut("You have been signed out.", true);
   });
 });
 
-function forceSignOut(message) {
+/**
+ * Wipe every piece of account data out of the dashboard DOM. Without this, the
+ * previous user's decrypted note, one-time recovery codes and lists would stay
+ * on screen for whoever signs in next in the same tab (hidden !== cleared).
+ */
+function resetDashboard() {
+  $("dash-email").textContent = "…";
+  for (const id of ["profile-email", "profile-confirmed", "profile-2fa", "profile-roles", "profile-created"]) {
+    $(id).textContent = "…";
+  }
+  $("token-access").textContent = "…";
+  $("token-refresh").textContent = "…";
+  const countdown = $("token-countdown");
+  countdown.textContent = "…";
+  countdown.classList.remove("is-expired");
+  hideMsg($("dash-msg"), $("session-msg"), $("tfa-card-msg"), $("passkey-msg"), $("note-msg"));
+  const badge = $("tfa-status-badge");
+  badge.textContent = "…";
+  badge.classList.remove("is-on");
+  $("tfa-recovery-left").textContent = "";
+  $("tfa-recovery-codes").hidden = true;
+  $("tfa-recovery-list").replaceChildren();
+  hideEnrollmentPanel();
+  $("tfa-enroll-start").hidden = false;
+  $("form-tfa-disable").hidden = true;
+  $("tfa-disable-code").value = "";
+  $("note-list").replaceChildren();
+  notesCursor = null;
+  $("btn-notes-more").hidden = true;
+  const noteEmpty = $("note-empty");
+  noteEmpty.textContent = "Loading…";
+  noteEmpty.hidden = false;
+  $("note-detail").hidden = true;
+  $("note-detail-title").textContent = "";
+  $("note-detail-meta").textContent = "";
+  $("note-detail-content").textContent = "";
+  $("passkey-list").replaceChildren();
+  const passkeyEmpty = $("passkey-empty");
+  passkeyEmpty.textContent = "Loading…";
+  passkeyEmpty.hidden = false;
+}
+
+function forceSignOut(message, ok = false) {
   stopCountdown();
   session = null;
   mfaChallenge = null;
   persistSession();
   setSessionChip(null);
+  resetDashboard();
   show("signin");
-  if (message) showMsg($("signin-msg"), message);
+  if (message) showMsg($("signin-msg"), message, ok);
 }
 
 // ── Two-factor (TOTP) card ───────────────────────────────────────────────────
@@ -544,6 +670,9 @@ $("form-tfa-confirm").addEventListener("submit", async (event) => {
       }));
       renderTwoFactorStatus({ isEnabled: true, remainingRecoveryCodes: response.recoveryCodes.length });
       $("tfa-recovery-codes").hidden = false;
+      // The confirm form vanished and one-time codes appeared: put focus (and
+      // the screen-reader reading cursor) on the "save these codes" message.
+      focusEl($("tfa-recovery-heading"));
     } catch (error) {
       showMsg(msg, error.message);
     }
@@ -586,7 +715,9 @@ async function loadPasskeys() {
 
 function renderPasskeys(passkeys) {
   const list = $("passkey-list");
-  $("passkey-empty").hidden = passkeys.length > 0;
+  const empty = $("passkey-empty");
+  empty.textContent = "No passkeys yet — register one below, then sign out and try “Sign in with a passkey”.";
+  empty.hidden = passkeys.length > 0;
   list.replaceChildren(...passkeys.map((passkey) => {
     const item = document.createElement("li");
 
@@ -606,11 +737,28 @@ function renderPasskeys(passkeys) {
     remove.textContent = "Remove";
     remove.setAttribute("aria-label", `Remove passkey ${displayName}`);
     remove.addEventListener("click", async () => {
+      // Two-step confirm: deleting a passkey removes a way to sign in, so a
+      // single mis-click shouldn't be enough. The armed state reverts after 4 s.
+      if (remove.dataset.confirm !== "armed") {
+        remove.dataset.confirm = "armed";
+        remove.textContent = "Confirm remove";
+        remove.classList.add("is-armed");
+        setTimeout(() => {
+          if (!remove.isConnected) return;
+          remove.dataset.confirm = "";
+          remove.textContent = "Remove";
+          remove.classList.remove("is-armed");
+        }, 4000);
+        return;
+      }
       hideMsg($("passkey-msg"));
       await withBusy(remove, async () => {
         try {
           await authedApi(`/auth/passkeys/${encodeURIComponent(passkey.credentialId)}`, { method: "DELETE" });
           await loadPasskeys();
+          showMsg($("passkey-msg"), `Passkey ${displayName} removed.`, true);
+          // The clicked button was destroyed with the list row — reanchor focus.
+          focusEl($("passkey-msg"));
         } catch (error) {
           showMsg($("passkey-msg"), error.message);
         }
@@ -657,42 +805,69 @@ $("form-passkey-register").addEventListener("submit", async (event) => {
 
 // ── Secure notes card ────────────────────────────────────────────────────────
 
+// Page size kept small on purpose: it makes the backend's keyset pagination
+// (items + nextCursor) actually visible in the demo via the Load-more button.
+const NOTES_PAGE_SIZE = 20;
+
 async function loadNotes() {
   try {
-    const page = await authedApi("/notes?limit=50");
+    const page = await authedApi(`/notes?limit=${NOTES_PAGE_SIZE}`);
+    notesCursor = page.nextCursor;
     renderNotes(page.items);
+    $("btn-notes-more").hidden = !notesCursor;
   } catch (error) {
+    $("note-empty").hidden = true;
     showMsg($("note-msg"), error.message);
   }
 }
 
-function renderNotes(notes) {
-  const list = $("note-list");
-  $("note-empty").hidden = notes.length > 0;
-  list.replaceChildren(...notes.map((note) => {
-    const item = document.createElement("li");
+function noteListItem(note) {
+  const item = document.createElement("li");
 
-    const open = document.createElement("button");
-    open.type = "button";
-    open.className = "linklike item-main";
-    open.textContent = note.title;
-    open.addEventListener("click", () => openNote(note.id));
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "linklike item-main";
+  open.textContent = note.title;
+  open.addEventListener("click", () => {
+    hideMsg($("note-msg"));
+    openNote(note.id);
+  });
 
-    const sub = document.createElement("span");
-    sub.className = "item-sub";
-    const tags = note.tags?.length ? ` · ${note.tags.join(", ")}` : "";
-    sub.textContent = `${note.category} · ${formatDate(note.createdAt)}${tags}`;
+  const sub = document.createElement("span");
+  sub.className = "item-sub";
+  const tags = note.tags?.length ? ` · ${note.tags.join(", ")}` : "";
+  sub.textContent = `${note.category} · ${formatDate(note.createdAt)}${tags}`;
 
-    const main = document.createElement("span");
-    main.className = "item-main";
-    main.append(open, sub);
-    item.append(main);
-    return item;
-  }));
+  const main = document.createElement("span");
+  main.className = "item-main";
+  main.append(open, sub);
+  item.append(main);
+  return item;
 }
 
-async function openNote(id) {
+function renderNotes(notes) {
+  const list = $("note-list");
+  const empty = $("note-empty");
+  empty.textContent = "No notes yet — create your first one on the left.";
+  empty.hidden = notes.length > 0;
+  list.replaceChildren(...notes.map(noteListItem));
+}
+
+$("btn-notes-more").addEventListener("click", async () => {
   hideMsg($("note-msg"));
+  await withBusy($("btn-notes-more"), async () => {
+    try {
+      const page = await authedApi(`/notes?limit=${NOTES_PAGE_SIZE}&cursor=${encodeURIComponent(notesCursor)}`);
+      notesCursor = page.nextCursor;
+      $("note-list").append(...page.items.map(noteListItem));
+      $("btn-notes-more").hidden = !notesCursor;
+    } catch (error) {
+      showMsg($("note-msg"), error.message);
+    }
+  });
+});
+
+async function openNote(id) {
   try {
     const note = await authedApi(`/notes/${id}`);
     $("note-detail-title").textContent = note.title;
@@ -701,6 +876,11 @@ async function openNote(id) {
       `${note.tags?.length ? ` · ${note.tags.join(", ")}` : ""}`;
     $("note-detail-content").textContent = note.content; // decrypted server-side for the verified owner
     $("note-detail").hidden = false;
+    // The panel sits below a possibly long list: bring it into view and move
+    // focus there so the decrypted content is actually noticed.
+    focusEl($("note-detail-title"));
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $("note-detail").scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
   } catch (error) {
     showMsg($("note-msg"), error.message);
   }
@@ -725,9 +905,11 @@ $("form-note-create").addEventListener("submit", async (event) => {
       $("note-title").value = "";
       $("note-content").value = "";
       $("note-tags").value = "";
+      // Refresh the list and open the new note first (they are independent),
+      // THEN show the success message — the old order let openNote's cleanup
+      // hide the message after a few hundred milliseconds.
+      await Promise.all([loadNotes(), openNote(created.id)]);
       showMsg(msg, "Note created — its content was AES-256-GCM-encrypted before it touched the database.", true);
-      await loadNotes();
-      await openNote(created.id);
     } catch (error) {
       showMsg(msg, error.message);
     }
@@ -750,7 +932,8 @@ function init() {
   } else if (path === "/reset-password") {
     handleResetPasswordLanding();
   } else if (session?.refreshToken) {
-    enterDashboard();
+    // Page (re)load: don't steal focus from the top of the document.
+    enterDashboard({ focusHeading: false });
   } else {
     show("signin", { focusHeading: false });
   }

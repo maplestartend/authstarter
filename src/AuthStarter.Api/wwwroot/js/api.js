@@ -48,11 +48,22 @@ export async function api(path, { method = "GET", body, token } = {}) {
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const response = await fetch(BASE + path, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let response;
+  try {
+    response = await fetch(BASE + path, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      // Generous cap: a free-tier cold start can take ~50 s, but a request must
+      // never hang forever (withBusy would leave the button disabled for good).
+      signal: AbortSignal.timeout(90_000),
+    });
+  } catch (error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") {
+      throw new ApiError(0, { detail: "The request timed out — the free-tier server may be waking up. Please try again." });
+    }
+    throw error;
+  }
 
   if (response.status === 204) return null;
 
