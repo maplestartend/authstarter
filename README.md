@@ -94,7 +94,7 @@ over‑engineering today.
 | **Crypto** | **Argon2id** hashing (m=64 MiB, t=3, p=1) with transparent rehash + optional pepper, **AES‑256‑GCM** field encryption (AEAD, AAD = column name), **envelope encryption** (DEK selected by embedded `kid`), **HMAC blind index** for searchable ciphertext |
 | **Data** | PostgreSQL 17, EF Core 10 + Npgsql, `citext` emails, client‑generated **UUIDv7** keys, native PG **enum**, `jsonb` + **GIN**, **keyset** pagination, code‑first migrations |
 | **Production‑ready** | RFC 9457 ProblemDetails, FluentValidation, Serilog (compact JSON, header redaction), OpenTelemetry traces/metrics, per‑IP rate limiting, health checks, OpenAPI 3.1 + Scalar |
-| **Quality** | **364 test cases** — xUnit v3 unit tests + **Testcontainers** integration tests on real Postgres (one container/assembly + Respawn), coverage ratchet gate, GitHub Actions CI (CodeQL, Trivy, gitleaks, dependency‑review) |
+| **Quality** | **382 test cases** — xUnit v3 unit tests + **Testcontainers** integration tests on real Postgres (one container/assembly + Respawn), coverage ratchet gate, GitHub Actions CI (CodeQL, Trivy, gitleaks, dependency‑review) |
 
 **2026 supply‑chain awareness** is baked in: this repo deliberately avoids packages that went commercial or had
 sponsorship controversies in 2025 — **MediatR** (→ a ~30‑line hand‑rolled dispatcher), **AutoMapper** (→ flat
@@ -142,7 +142,7 @@ Common tasks:
 
 ```bash
 make build         # dotnet build -c Release
-make test          # all 364 test cases (integration tests need Docker)
+make test          # all 382 test cases (integration tests need Docker)
 make coverage      # collect coverage, merge a report, enforce the ratchet gate
 make migration name=AddSomething   # scaffold an EF migration
 make bundle        # produce the self-contained migration bundle for gated prod deploys
@@ -353,15 +353,15 @@ hygiene story are in **[`docs/configuration.md`](./docs/configuration.md)**.
 
 ## 🧪 Testing & quality gates
 
-**364 test cases**, shaped as a pyramid:
+**382 test cases**, shaped as a pyramid:
 
 | Project | Cases | Scope | Postgres? |
 |---|---:|---|:-:|
 | `Domain.UnitTests` | 16 | entity / value‑object invariants | — |
 | `Application.UnitTests` | 104 | handlers + validators (NSubstitute only at port boundaries) | — |
-| `Infrastructure.UnitTests` | 124 | crypto, JWT, email adapters | — |
+| `Infrastructure.UnitTests` | 141 | crypto, JWT, email adapters | — |
 | `Infrastructure.IntegrationTests` | 62 | services against **real** Postgres | ✅ |
-| `Api.IntegrationTests` | 58 | full‑pipeline HTTP E2E via `WebApplicationFactory<Program>` | ✅ |
+| `Api.IntegrationTests` | 59 | full‑pipeline HTTP E2E via `WebApplicationFactory<Program>` | ✅ |
 
 - Integration tests use **Testcontainers** (`postgres:17`) — **one container per assembly** (`[assembly:
   AssemblyFixture]`, started + migrated once) with **Respawn** resetting data between tests. Never EF InMemory,

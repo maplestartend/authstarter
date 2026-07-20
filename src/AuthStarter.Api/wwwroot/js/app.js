@@ -141,6 +141,92 @@ function submitButtonOf(form) {
   return form.querySelector('button[type="submit"]');
 }
 
+// ── Field-level validation errors ────────────────────────────────────────────
+// The API returns RFC 9457 ValidationProblemDetails: { errors: { Property: [..] } }.
+// Map those property names onto inputs so the message lands next to the field
+// (aria-invalid + aria-describedby) instead of only in the form-level box.
+
+const FIELD_MAPS = {
+  "form-register": { email: "reg-email", password: "reg-password" },
+  "form-note-create": { title: "note-title", content: "note-content", tags: "note-tags" },
+  "form-reset": { newpassword: "reset-password" },
+  "form-forgot": { email: "forgot-email" },
+  "form-resend-standalone": { email: "resend-email" },
+};
+
+function fieldErrorElement(input) {
+  let el = document.getElementById(`${input.id}-error`);
+  if (!el) {
+    el = document.createElement("p");
+    el.id = `${input.id}-error`;
+    el.className = "field-error";
+    el.hidden = true;
+    input.insertAdjacentElement("afterend", el);
+  }
+  return el;
+}
+
+function clearFieldErrors(formId) {
+  for (const inputId of Object.values(FIELD_MAPS[formId] ?? {})) {
+    const input = $(inputId);
+    input.removeAttribute("aria-invalid");
+    const el = document.getElementById(`${inputId}-error`);
+    if (el) {
+      el.hidden = true;
+      el.textContent = "";
+      const described = (input.getAttribute("aria-describedby") ?? "")
+        .split(/\s+/).filter((id) => id && id !== el.id);
+      if (described.length) input.setAttribute("aria-describedby", described.join(" "));
+      else input.removeAttribute("aria-describedby");
+    }
+  }
+}
+
+/**
+ * Distribute a validation error onto the mapped fields. Returns the first
+ * invalid input (so the caller can focus it), or null when nothing matched —
+ * the caller then falls back to the form-level message in <paramref>msgEl</paramref>.
+ */
+function applyFieldErrors(formId, error, msgEl) {
+  const map = FIELD_MAPS[formId];
+  const errors = error?.problem?.errors;
+  if (!map || !errors || typeof errors !== "object") return null;
+
+  let firstInvalid = null;
+  const unmatched = [];
+  for (const [key, messages] of Object.entries(errors)) {
+    const inputId = map[key.toLowerCase()];
+    if (!inputId) {
+      unmatched.push(...[].concat(messages));
+      continue;
+    }
+    const input = $(inputId);
+    input.setAttribute("aria-invalid", "true");
+    const el = fieldErrorElement(input);
+    el.textContent = [].concat(messages).join(" ");
+    el.hidden = false;
+    const described = (input.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+    if (!described.includes(el.id)) described.push(el.id);
+    input.setAttribute("aria-describedby", described.join(" "));
+    firstInvalid ??= input;
+  }
+  // Anything that didn't map to a field still needs to be visible somewhere.
+  if (firstInvalid && unmatched.length) {
+    showMsg(msgEl, unmatched.join(" "));
+  }
+  return firstInvalid;
+}
+
+/** Shared catch-path: prefer per-field errors, fall back to the form message. */
+function showFormError(formId, error, msgEl) {
+  const firstInvalid = applyFieldErrors(formId, error, msgEl);
+  if (firstInvalid) {
+    firstInvalid.focus();
+  } else {
+    showMsg(msgEl, error.message);
+  }
+}
+
 function truncateToken(token) {
   if (!token) return "…";
   return token.length <= 28 ? token : `${token.slice(0, 20)}…${token.slice(-6)} (${token.length} chars)`;
@@ -152,19 +238,31 @@ function formatDate(value) {
 
 // ── View switching ───────────────────────────────────────────────────────────
 
-const VIEWS = ["signin", "2fa", "register", "forgot", "reset", "confirm", "dashboard"];
+const VIEWS = ["signin", "2fa", "register", "forgot", "resend", "reset", "confirm", "dashboard"];
 
 // Transient messages that should not survive leaving-and-re-entering a view.
 const VIEW_MSGS = {
   signin: ["signin-msg", "passkey-login-msg"],
   register: ["reg-msg", "resend-msg"],
   forgot: ["forgot-msg", "forgot-done"],
+  resend: ["resend-standalone-msg", "resend-standalone-done"],
   "2fa": ["tfa-msg"],
+};
+
+// Forms (with field-level error mappings) living inside each view — cleared on
+// re-entry together with VIEW_MSGS, so stale red borders don't survive a detour.
+const VIEW_FORMS = {
+  register: ["form-register"],
+  forgot: ["form-forgot"],
+  resend: ["form-resend-standalone"],
+  reset: ["form-reset"],
 };
 
 function show(name, { focusHeading = true } = {}) {
   for (const view of VIEWS) $(`view-${view}`).hidden = view !== name;
   for (const id of VIEW_MSGS[name] ?? []) hideMsg($(id));
+  for (const formId of VIEW_FORMS[name] ?? []) clearFieldErrors(formId);
+  if (name !== "2fa") stopMfaCountdown();
   // Re-entering the register view restores the form, so a second account can be
   // registered in the same tab (the done-panel otherwise sticks forever).
   if (name === "register") {
@@ -213,11 +311,10 @@ $("form-signin").addEventListener("submit", async (event) => {
       $("signin-password").value = "";
       if (response.requiresTwoFactor) {
         mfaChallenge = response.twoFactor;
-        const expires = $("tfa-expires");
-        expires.dateTime = mfaChallenge.expiresAt;
-        expires.textContent = new Date(mfaChallenge.expiresAt).toLocaleTimeString();
+        $("tfa-expires").dateTime = mfaChallenge.expiresAt;
         $("tfa-code").value = "";
         show("2fa");
+        startMfaCountdown();
       } else {
         applyTokens(response.tokens);
         await enterDashboard();
@@ -270,6 +367,53 @@ $("form-2fa").addEventListener("submit", async (event) => {
   });
 });
 
+// ── MFA challenge countdown ─────────────────────────────────────────────────
+// The short-lived MFA token silently expiring while the user hunts for their
+// phone is a classic dead end: every retry just burns rate limit. Count down
+// visibly — but advisory only: the SERVER is the authority on expiry, so the
+// form is never blocked client-side (a device clock that runs fast must not
+// lock a perfectly valid challenge out).
+
+let mfaCountdownTimer = null;
+/** performance.now()-anchored deadline — immune to wall-clock jumps mid-count. */
+let mfaDeadline = null;
+
+function stopMfaCountdown() {
+  if (mfaCountdownTimer) {
+    clearInterval(mfaCountdownTimer);
+    mfaCountdownTimer = null;
+  }
+  mfaDeadline = null;
+}
+
+function startMfaCountdown() {
+  stopMfaCountdown();
+  // One wall-clock read at receipt (clamped at 0), then monotonic time only.
+  mfaDeadline = performance.now() + Math.max(0, new Date(mfaChallenge.expiresAt).getTime() - Date.now());
+  tickMfaCountdown();
+  mfaCountdownTimer = setInterval(tickMfaCountdown, 1000);
+}
+
+function tickMfaCountdown() {
+  if (mfaDeadline === null) {
+    stopMfaCountdown();
+    return;
+  }
+  const remainingMs = mfaDeadline - performance.now();
+  if (remainingMs <= 0) {
+    stopMfaCountdown();
+    $("tfa-expires").textContent = "00:00";
+    // Keep mfaChallenge and the submit button alive: if the token really is
+    // expired the server answers with its own error; a skewed clock doesn't.
+    showMsg($("tfa-msg"), "The challenge looks expired — if your code is rejected, cancel and sign in again.");
+    return;
+  }
+  const totalSeconds = Math.floor(remainingMs / 1000);
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  $("tfa-expires").textContent = `${minutes}:${seconds}`;
+}
+
 // Recovery codes are letters + a dash (XXXXX-XXXXX): switch the label and the
 // mobile keyboard along with the checkbox, or phones only offer digits.
 $("tfa-recovery").addEventListener("change", (event) => {
@@ -289,6 +433,7 @@ $("form-register").addEventListener("submit", async (event) => {
   event.preventDefault();
   const msg = $("reg-msg");
   hideMsg(msg);
+  clearFieldErrors("form-register");
   await withBusy(submitButtonOf(event.target), async () => {
     try {
       const response = await api("/auth/register", {
@@ -306,7 +451,7 @@ $("form-register").addEventListener("submit", async (event) => {
       // keyboard/screen-reader users on the outcome.
       focusEl(done);
     } catch (error) {
-      showMsg(msg, error.message);
+      showFormError("form-register", error, msg);
     }
   });
 });
@@ -341,6 +486,7 @@ $("form-forgot").addEventListener("submit", async (event) => {
   event.preventDefault();
   const msg = $("forgot-msg");
   hideMsg(msg);
+  clearFieldErrors("form-forgot");
   await withBusy(submitButtonOf(event.target), async () => {
     try {
       const response = await api("/auth/forgot-password", {
@@ -349,7 +495,27 @@ $("form-forgot").addEventListener("submit", async (event) => {
       });
       showMsg($("forgot-done"), response.message, true);
     } catch (error) {
-      showMsg(msg, error.message);
+      showFormError("form-forgot", error, msg);
+    }
+  });
+});
+
+// ── Resend confirmation (standalone view, reachable from sign-in) ────────────
+
+$("form-resend-standalone").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const msg = $("resend-standalone-msg");
+  hideMsg(msg);
+  clearFieldErrors("form-resend-standalone");
+  await withBusy(submitButtonOf(event.target), async () => {
+    try {
+      const response = await api("/auth/resend-confirmation", {
+        method: "POST",
+        body: { email: $("resend-email").value.trim() },
+      });
+      showMsg($("resend-standalone-done"), response.message, true);
+    } catch (error) {
+      showFormError("form-resend-standalone", error, msg);
     }
   });
 });
@@ -392,6 +558,7 @@ function handleResetPasswordLanding() {
     event.preventDefault();
     if (!valid) return;
     hideMsg(msg);
+    clearFieldErrors("form-reset");
     await withBusy(submitButtonOf(event.target), async () => {
       try {
         const response = await api("/auth/reset-password", {
@@ -407,7 +574,7 @@ function handleResetPasswordLanding() {
         });
         focusEl(done);
       } catch (error) {
-        showMsg(msg, error.message);
+        showFormError("form-reset", error, msg);
       }
     });
   });
@@ -890,6 +1057,7 @@ $("form-note-create").addEventListener("submit", async (event) => {
   event.preventDefault();
   const msg = $("note-msg");
   hideMsg(msg);
+  clearFieldErrors("form-note-create");
   await withBusy(submitButtonOf(event.target), async () => {
     try {
       const tags = $("note-tags").value.split(",").map((tag) => tag.trim()).filter(Boolean);
@@ -911,7 +1079,7 @@ $("form-note-create").addEventListener("submit", async (event) => {
       await Promise.all([loadNotes(), openNote(created.id)]);
       showMsg(msg, "Note created — its content was AES-256-GCM-encrypted before it touched the database.", true);
     } catch (error) {
-      showMsg(msg, error.message);
+      showFormError("form-note-create", error, msg);
     }
   });
 });

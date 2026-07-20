@@ -6,11 +6,14 @@ namespace AuthStarter.Infrastructure.Email;
 
 /// <summary>
 /// <see cref="IAccountEmailSender"/> 的實作：依 <see cref="AppOptions"/> 組裝確認／重設連結與信件內容，
-/// 再交給底層的 <see cref="IEmailTransport"/> 送出。實作<strong>盡力而為</strong>——任何傳輸失敗只記錄日誌後吞下，
-/// 絕不外溢（讓反列舉端點能無條件回通用成功、且不讓寄信故障拖垮帳號建立）。
+/// 經 <see cref="EmailSendThrottle"/>（per-收件者冷卻）後<strong>入列</strong> <see cref="IEmailQueue"/>，
+/// 實際送出由 <see cref="EmailDispatcherService"/> 在背景執行。盡力而為——冷卻中／佇列滿都只記錄後
+/// 靜默返回，絕不外溢（反列舉端點能無條件回通用成功）；入列為同步 O(1)，「有寄信 vs 沒寄信」的
+/// 回應時間差（timing side-channel）因此消失。
 /// </summary>
 internal sealed class AccountEmailSender(
-    IEmailTransport transport,
+    IEmailQueue queue,
+    EmailSendThrottle throttle,
     IOptions<AppOptions> appOptions,
     ILogger<AccountEmailSender> logger) : IAccountEmailSender
 {
@@ -30,7 +33,7 @@ internal sealed class AccountEmailSender(
             $"<p><a href=\"{link}\">確認電子郵件</a></p>" +
             $"<p>若您未曾註冊本服務，請忽略這封信。</p>";
 
-        return SendBestEffortAsync(ticket.Email, subject, html, text, "email-confirmation", cancellationToken);
+        return EnqueueBestEffort(ticket.Email, subject, html, text, "email-confirmation");
     }
 
     public Task SendPasswordResetAsync(PasswordResetTicket ticket, CancellationToken cancellationToken)
@@ -49,7 +52,7 @@ internal sealed class AccountEmailSender(
             $"<p><a href=\"{link}\">重設密碼</a></p>" +
             $"<p>若您未曾要求重設密碼，請忽略這封信，您的密碼不會有任何變更。</p>";
 
-        return SendBestEffortAsync(ticket.Email, subject, html, text, "password-reset", cancellationToken);
+        return EnqueueBestEffort(ticket.Email, subject, html, text, "password-reset");
     }
 
     private string BuildLink(string path, string query)
@@ -58,19 +61,22 @@ internal sealed class AccountEmailSender(
         return $"{baseUrl}{path}?{query}";
     }
 
-    private async Task SendBestEffortAsync(
-        string toEmail, string subject, string html, string text, string purpose, CancellationToken cancellationToken)
+    // 入列（同步、絕不擲例外）。呼叫端傳入的 CancellationToken 不再使用：入列是 O(1) 記憶體操作，
+    // 且取消「已決定要寄」的信只會製造時間差；實際送出的取消由背景服務的 stoppingToken 管理。
+    private Task EnqueueBestEffort(string toEmail, string subject, string html, string text, string purpose)
     {
-        try
+        if (!throttle.TryAcquire(toEmail, purpose))
         {
-            await transport.SendAsync(new EmailMessage(toEmail, subject, html, text), cancellationToken);
+            // 冷卻中：靜默略過（端點照樣回中性成功）。刻意不記收件者——日誌不含 PII。
+            logger.LogInformation("Skipped {Purpose} email: per-recipient cooldown is active.", purpose);
+            return Task.CompletedTask;
         }
-#pragma warning disable CA1031 // 盡力而為：任何傳輸失敗（網路、SMTP、認證、甚至取消）都不得外溢給呼叫端
-        catch (Exception exception)
-#pragma warning restore CA1031
+
+        if (!queue.TryEnqueue(new QueuedEmail(new EmailMessage(toEmail, subject, html, text), purpose)))
         {
-            // 刻意不記錄任何 PII（收件信箱／連結／token 皆不入日誌）；僅記錄用途以利排查，與全站「日誌不含 PII」原則一致。
-            logger.LogError(exception, "Failed to send {Purpose} email.", purpose);
+            logger.LogWarning("Email queue is full; dropped {Purpose} email.", purpose);
         }
+
+        return Task.CompletedTask;
     }
 }

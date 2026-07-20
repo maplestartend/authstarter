@@ -101,7 +101,7 @@ openssl rand -base64 32   # → Crypto__BlindIndexKey
 |---|---|
 | `Docs__Enabled=true` | 在 Production 也開啟 OpenAPI + Scalar（文件預設僅限 dev） |
 | `Demo__Ui__Enabled=true` | 在 `/` 供應同源 demo UI（`wwwroot/`）——在瀏覽器裡實際操作註冊／登入／2FA／passkey／加密筆記；必須同源，因為 WebAuthn challenge 存在 cookie 裡 |
-| `Demo__SeedUser__Enabled=true` | 啟動時冪等地建立一個信箱已確認的 demo 帳號 |
+| `Demo__SeedUser__Enabled=true` | 啟動時冪等地建立一個信箱已確認的 demo 帳號——且每次開機**重置訪客的變更**（還原設定檔密碼、關閉 2FA、移除 passkey），共享的 demo 登入永遠不會被玩壞 |
 | `DataProtection__PersistKeysToDatabase=true` | 否則免費層的頻繁重啟會使未使用的信件連結／進行中的 passkey 流程失效（需要 migration #7，見步驟 5） |
 
 ### 在 Render 反向代理後面 — forwarded headers
@@ -166,13 +166,14 @@ artifact（或本機 `make bundle`），在任一台 linux-x64 機器上執行�
 3. `/scalar/v1` 能開出互動式文件（`Docs__Enabled=true` 生效）。
 4. 用 demo 帳密打 `POST /api/v1/auth/login` → `200` + 一對 token（seed 的帳號信箱已確認，
    不需要跑確認流程）。
-5. 日誌（Render dashboard → Logs）首次開機顯示 `Demo seed user created`、之後的重啟顯示
-   `Demo seed user already exists; skipping`——seed 是冪等的。
+5. 日誌（Render dashboard → Logs）首次開機顯示 `Demo seed user created`；之後的重啟顯示
+   `Demo seed user already exists; skipping`，若訪客動過帳號（密碼／2FA／passkey）則顯示
+   `Demo seed user reset to its known state`——seed 冪等且會自癒。
 6. **信件來回測試**——健康檢查涵蓋不到 SMTP，要另外驗證：用一個你自己的全新信箱註冊；
-   回應應該**幾秒內**就回來，且確認信會寄達。故障的兩種特徵（UI 上完全看不出來——寄信刻意
-   採盡力而為語意）：註冊請求卡住約 SMTP 逾時的時間（~10 秒）且 Render 日誌出現
+   回應會**立即**回來（寄信由背景 dispatcher 送出、絕不在請求內同步寄），確認信應在數秒內
+   寄達。故障特徵（UI 上完全看不出來——寄信刻意採盡力而為語意）：Render 日誌出現
    `Failed to send` 錯誤＝SMTP 出站／憑證壞了；沒有錯誤日誌但也沒收到信＝去 Resend/Brevo
    後台與垃圾郵件匣查。注意：用同一個信箱重複註冊**永遠不會**補寄（防列舉設計）——請改用
-   註冊畫面上的「重寄確認信」按鈕（或在 Scalar 打 `POST /api/v1/auth/resend-confirmation`）。
+   註冊畫面上的「Resend confirmation email」按鈕（或登入頁的「Resend confirmation」入口）。
 
 ← 回到 [README](../README.zh-TW.md) · 另見 [`deployment.md`](./deployment.zh-TW.md)、[`configuration.md`](./configuration.zh-TW.md)

@@ -105,7 +105,7 @@ Flags the blueprint turns on (all default-off in the app):
 |---|---|
 | `Docs__Enabled=true` | expose OpenAPI + Scalar in Production (docs are dev-only by default) |
 | `Demo__Ui__Enabled=true` | serve the same-origin demo UI (`wwwroot/`) at `/` — register/login/2FA/passkeys/encrypted notes in the browser; same-origin is required because the WebAuthn challenge rides a cookie |
-| `Demo__SeedUser__Enabled=true` | idempotently create a confirmed demo account at startup |
+| `Demo__SeedUser__Enabled=true` | idempotently create a confirmed demo account at startup — and **reset visitor mutations** (restore the configured password, disable 2FA, remove passkeys) on every boot, so the shared demo login can never be bricked |
 | `DataProtection__PersistKeysToDatabase=true` | free-tier restarts otherwise invalidate pending email links / in-flight passkey flows (needs migration #7, see step 5) |
 
 ### Behind Render's proxy — forwarded headers
@@ -171,15 +171,16 @@ Data Protection key ring both need the schema; `/health/ready` stays unhealthy u
 3. `/scalar/v1` renders the interactive docs (`Docs__Enabled=true` at work).
 4. `POST /api/v1/auth/login` with the demo credentials → `200` + a token pair (the seeded account is
    email-confirmed, so no confirmation round-trip is needed).
-5. Logs (Render dashboard → Logs) show `Demo seed user created` on first boot and
-   `Demo seed user already exists; skipping` on later restarts — the seed is idempotent.
+5. Logs (Render dashboard → Logs) show `Demo seed user created` on first boot; later restarts show
+   `Demo seed user already exists; skipping`, or `Demo seed user reset to its known state` when a
+   visitor had changed the account (password / 2FA / passkeys) — the seed is idempotent and self-healing.
 6. **Email round-trip** — the health check can't cover SMTP, so test it explicitly: register with a
-   fresh address you own; the response should come back **within a few seconds** and the confirmation
-   email should arrive. Failure signatures (invisible in the UI — sending is best-effort by design):
-   a register request that stalls for the SMTP timeout (~10 s) plus a `Failed to send` error in the
-   Render logs means the SMTP egress/credentials are broken; no error log but no mail means check the
-   Resend/Brevo dashboard and the spam folder. Note that re-registering the same address never
-   re-sends (anti-enumeration) — use the "resend confirmation" button on the register screen (or
-   `POST /api/v1/auth/resend-confirmation` in Scalar) instead.
+   fresh address you own; the response comes back immediately (emails are sent by a background
+   dispatcher, never inline) and the confirmation email should arrive within seconds. Failure
+   signature (invisible in the UI — sending is best-effort by design): a `Failed to send` error in
+   the Render logs means the SMTP egress/credentials are broken; no error log but no mail means
+   check the Resend/Brevo dashboard and the spam folder. Note that re-registering the same address
+   never re-sends (anti-enumeration) — use the "resend confirmation" button on the register screen
+   (or the standalone "Resend confirmation" link on the sign-in page) instead.
 
 ← back to the [README](../README.md) · see also [`deployment.md`](./deployment.md), [`configuration.md`](./configuration.md)

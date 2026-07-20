@@ -35,6 +35,19 @@ public sealed class EmailOptions
 
     /// <summary>SMTP 連線設定（僅在 <see cref="Provider"/> 為 <see cref="EmailProvider.Smtp"/> 時使用）。</summary>
     public SmtpOptions Smtp { get; set; } = new();
+
+    /// <summary>
+    /// 同一收件信箱兩封信之間的最短間隔秒數（0 = 停用）。公開 demo 的反轟炸／反配額耗盡防線：
+    /// 冷卻內的寄送被<strong>靜默略過</strong>（端點照樣回中性成功，維持反列舉）。單機記憶體實作，
+    /// 多 replica 時各自計數（樣板的既知取捨）。
+    /// </summary>
+    public int PerRecipientCooldownSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// 背景寄信佇列的容量上限。佇列滿時新信被丟棄並記 Warning——寧可掉 demo 信，也不讓寄信
+    /// 阻塞請求或無限吃記憶體。
+    /// </summary>
+    public int QueueCapacity { get; set; } = 100;
 }
 
 /// <summary>SMTP 連線設定。</summary>
@@ -62,8 +75,8 @@ public sealed class SmtpOptions
     /// <summary>
     /// SMTP 對話中<strong>每一步網路操作</strong>（TCP 連線、每次讀／寫）各自的逾時秒數——非整條對話的
     /// 總上限；一次寄信含多個來回，最壞總時長為其數倍。MailKit 預設約 120 秒——當出站 SMTP 被主機商
-    /// 黑洞（如 PaaS 免費方案封鎖 SMTP 埠）時，第一步連線／讀取就會卡滿該時間，註冊等請求同步掛住；
-    /// 此上限讓失敗快速浮現。
+    /// 黑洞（如 PaaS 免費方案封鎖 SMTP 埠）時，第一步連線／讀取就會卡滿該時間，堵住背景 dispatcher
+    /// 與整條佇列（請求路徑只入列、不受影響）；此上限讓失敗快速浮現到日誌。
     /// </summary>
     public int TimeoutSeconds { get; set; } = 10;
 }

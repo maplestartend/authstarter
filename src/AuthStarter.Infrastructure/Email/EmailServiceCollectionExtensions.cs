@@ -9,7 +9,8 @@ namespace AuthStarter.Infrastructure.Email;
 /// <summary>
 /// 註冊郵件相關服務：繫結並驗證 <see cref="AppOptions"/> 與 <see cref="EmailOptions"/>（啟動時快速失敗）、
 /// 依 <c>Email:Provider</c> 選擇底層傳輸器（dev=<see cref="LoggingEmailTransport"/> / prod=<see cref="SmtpEmailTransport"/>），
-/// 以及對 Application 公開的 <see cref="IAccountEmailSender"/>。皆為無狀態 Singleton。
+/// 以及整條寄信管線（sender → 冷卻 → 佇列 → 背景 dispatcher）。皆為 Singleton；其中
+/// <see cref="EmailSendThrottle"/>（冷卻時間戳）與 <see cref="ChannelEmailQueue"/>（Channel）為有狀態。
 /// </summary>
 internal static class EmailServiceCollectionExtensions
 {
@@ -41,6 +42,10 @@ internal static class EmailServiceCollectionExtensions
             services.AddSingleton<IEmailTransport, LoggingEmailTransport>();
         }
 
+        // 寄信管線：AccountEmailSender →（per-收件者冷卻）→ 有界佇列 → 背景 dispatcher → transport。
+        services.AddSingleton<EmailSendThrottle>();
+        services.AddSingleton<IEmailQueue, ChannelEmailQueue>();
+        services.AddHostedService<EmailDispatcherService>();
         services.AddSingleton<IAccountEmailSender, AccountEmailSender>();
 
         return services;

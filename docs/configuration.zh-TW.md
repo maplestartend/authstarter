@@ -71,7 +71,9 @@ Legend：**🔒 = secret**（絕不 commit）；*dev-only* = 一個在正式環�
 | `Email__Smtp__UseStartTls` | | `true` | |
 | `Email__Smtp__UserName` | | — | |
 | `Email__Smtp__Password` | 🔒 | — | secret |
-| `Email__Smtp__TimeoutSeconds` | | `10` | 範圍 1–300——SMTP 對話中**每一步網路操作**（連線、每次讀／寫）各自的逾時（一次寄信含多個來回，最壞總時長為其數倍）。MailKit 自身預設每步約 120s；出站 SMTP 被黑洞時，註冊會同步掛滿該時間 |
+| `Email__Smtp__TimeoutSeconds` | | `10` | 範圍 1–300——SMTP 對話中**每一步網路操作**（連線、每次讀／寫）各自的逾時（一次寄信含多個來回，最壞總時長為其數倍）。MailKit 自身預設每步約 120s；此上限避免黑洞的出站 SMTP 讓背景 dispatcher 每封信卡那麼久（請求路徑只入列、不受影響） |
+| `Email__PerRecipientCooldownSeconds` | | `60` | 範圍 0–3600（`0`＝停用）——冷卻內對同一收件者、**同一用途**（確認信與重設信各自獨立計）的第二封信會被**靜默略過**（端點照樣回中性成功，維持反列舉）。公開 demo 的反轟炸／免費配額保護；單機記憶體實作 |
+| `Email__QueueCapacity` | | `100` | 範圍 1–10000——背景寄信佇列的容量（信件由 hosted dispatcher 背景送出、不在請求內同步寄；佇列滿時丟棄並記 Warning）。佇列在記憶體內：停機時未送出的信會丟失（非持久化 outbox） |
 | `App__PublicBaseUrl` | | `https://authstarter.local`（dev：`http://localhost:5080`） | 必填、須為絕對的 http/https URL |
 | `App__EmailConfirmationPath` | | `/confirm-email` | |
 | `App__PasswordResetPath` | | `/reset-password` | |
@@ -112,7 +114,7 @@ CORS 的 credentials 是刻意**不**啟用的（token 是透過 `Authorization`
 當下列任一項缺少或無效時，啟動會中止（而不是繼續提供服務）：JWT signing key（缺少／非 base64／
 < 32 bytes）、AES DEK 或 blind-index key（缺少／長度錯誤）、`ActiveKeyId` 未存在於
 `Keys` 中、`Email:Provider=Smtp` 卻 host 為空、**在 Development 以外設定 `Email:Provider=Logging`**、無效的
-`App:PublicBaseUrl`、超出範圍的 SMTP 埠／SMTP 逾時／token 存活時間／rate-limit 值、啟用狀態下 `RefreshTokenCleanup:Interval ≤ 0`、
+`App:PublicBaseUrl`、超出範圍的 SMTP 埠／SMTP 逾時／寄信冷卻／寄信佇列容量／token 存活時間／rate-limit 值、啟用狀態下 `RefreshTokenCleanup:Interval ≤ 0`、
 啟用了 `Demo:SeedUser` 卻 email／密碼為空（或密碼被 Identity 政策拒絕），
 或是無效的 CORS origin／proxy IP／CIDR／OTLP endpoint。
 

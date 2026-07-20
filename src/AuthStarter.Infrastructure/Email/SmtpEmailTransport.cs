@@ -7,12 +7,13 @@ namespace AuthStarter.Infrastructure.Email;
 
 /// <summary>
 /// 正式用的 SMTP 郵件傳輸器（MailKit）。每次寄送都建立短命連線、認證（若有設帳密）、送出、再優雅斷線。
-/// 連線／認證／送出失敗會拋例外，由 <see cref="AccountEmailSender"/> 以盡力而為語意捕捉並記錄。
+/// 連線／認證／送出失敗會拋例外，由呼叫端 <see cref="EmailDispatcherService"/>（背景寄信服務）以盡力而為
+/// 語意捕捉並記錄——請求路徑只入列、不會走到這裡。
 /// </summary>
 /// <remarks>
 /// MailKit 為 MIT 授權、社群公認的 .NET 郵件函式庫（BCL 的 <c>System.Net.Mail.SmtpClient</c> 已被官方標示為
-/// 不建議用於新開發）。正式環境若要高吞吐／可靠投遞，應改為把寄信工作佇列化、由背景服務送出；此處的同步送出
-/// 對樣板與低流量情境已足夠。
+/// 不建議用於新開發）。寄信已佇列化（<see cref="ChannelEmailQueue"/> + <see cref="EmailDispatcherService"/>）；
+/// 佇列為記憶體內、無重試，若要保證投遞需再演進為持久化 outbox。
 /// </remarks>
 internal sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmailTransport
 {
@@ -31,8 +32,8 @@ internal sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmai
 
         using var client = new SmtpClient();
         // MailKit 的 Timeout 是「每一步網路操作」（連線、每次讀寫）各自的逾時，預設約 120 秒：
-        // 出站 SMTP 被黑洞（如 PaaS 免費方案封鎖 SMTP 埠）時，第一步就會卡滿該時間，同步寄信的
-        // 請求（註冊等）跟著掛住。以設定值調低，讓失敗快速浮現到日誌。
+        // 出站 SMTP 被黑洞（如 PaaS 免費方案封鎖 SMTP 埠）時，第一步就會卡滿該時間，堵住背景
+        // dispatcher 與整條佇列。以設定值調低，讓失敗快速浮現到日誌。
         client.Timeout = (int)TimeSpan.FromSeconds(smtp.TimeoutSeconds).TotalMilliseconds;
         await client.ConnectAsync(smtp.Host, smtp.Port, socketOptions, cancellationToken);
 

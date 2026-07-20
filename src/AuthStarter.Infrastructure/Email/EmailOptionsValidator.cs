@@ -26,6 +26,18 @@ internal sealed class EmailOptionsValidator(IHostEnvironment environment) : IVal
                 + "links (with tokens) to logs. Use 'Smtp' outside Development.");
         }
 
+        if (options.PerRecipientCooldownSeconds is < 0 or > 3600)
+        {
+            return ValidateOptionsResult.Fail(
+                "Email:PerRecipientCooldownSeconds must be between 0 and 3600 (0 disables the throttle).");
+        }
+
+        if (options.QueueCapacity is < 1 or > 10_000)
+        {
+            return ValidateOptionsResult.Fail(
+                "Email:QueueCapacity must be between 1 and 10000.");
+        }
+
         if (options.Provider == EmailProvider.Smtp)
         {
             if (string.IsNullOrWhiteSpace(options.Smtp.Host))

@@ -23,6 +23,16 @@
      regular --border-strong only reaches ~1.8:1 there. */
   --border-input: #5b7089;
   --radius: 10px;
+  --radius-md: 8px;
+  --radius-sm: 6px;
+  --radius-pill: 999px;
+  /* Type scale — every non-default font size on the page maps to one of these
+     five steps (previously ~11 scattered magic numbers). */
+  --fs-2xs: 0.72rem;
+  --fs-xs: 0.8rem;
+  --fs-sm: 0.85rem;
+  --fs-md: 0.9rem;
+  --fs-lg: 0.95rem;
   --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
 }
@@ -94,10 +104,10 @@ body {
 .brand-name { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.02em; margin: 0; }
 .brand-tag {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: var(--fs-2xs);
   color: var(--accent-strong);
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0.15rem 0.6rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -109,10 +119,10 @@ body {
   gap: 0.5rem;
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0.3rem 0.85rem;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -128,10 +138,10 @@ body {
   padding: 1.5rem clamp(1rem, 4vw, 2.5rem) 2rem;
   border-top: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-md);
   max-width: 72rem;
 }
-.site-footer .small { font-size: 0.8rem; }
+.site-footer .small { font-size: var(--fs-xs); }
 .site-footer a { color: var(--accent-strong); }
 
 /* ── Layout ─────────────────────────────────────────────────────────────── */
@@ -187,33 +197,33 @@ h3 {
   gap: 0.75rem;
   flex-wrap: wrap;
 }
-h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
+h4 { font-size: var(--fs-lg); margin: 0 0 0.5rem; }
 .h-note {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: var(--fs-2xs);
   font-weight: 400;
   color: var(--text-muted);
   letter-spacing: 0.03em;
 }
 
-.lead { color: var(--text-muted); margin: 0 0 1.25rem; font-size: 0.95rem; }
-.hint { color: var(--text-muted); font-size: 0.83rem; margin: 0.6rem 0 0; }
+.lead { color: var(--text-muted); margin: 0 0 1.25rem; font-size: var(--fs-lg); }
+.hint { color: var(--text-muted); font-size: var(--fs-sm); margin: 0.6rem 0 0; }
 .optional { color: var(--text-muted); font-weight: 400; }
 
 .callout {
   border: 1px solid var(--border-strong);
   border-left: 3px solid var(--accent);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--bg-inset);
   padding: 0.75rem 1rem;
-  font-size: 0.9rem;
+  font-size: var(--fs-md);
   margin: 0 0 1rem;
 }
 
 /* ── Forms ──────────────────────────────────────────────────────────────── */
 
 .field { margin-bottom: 1rem; }
-.field label { display: block; font-size: 0.88rem; font-weight: 600; margin-bottom: 0.35rem; }
+.field label { display: block; font-size: var(--fs-md); font-weight: 600; margin-bottom: 0.35rem; }
 
 .field input:not([type="checkbox"]),
 .field textarea,
@@ -224,7 +234,7 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   color: var(--text);
   background: var(--bg-inset);
   border: 1px solid var(--border-input);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .field input:focus-visible,
 .field textarea:focus-visible,
@@ -249,7 +259,7 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   font-weight: 600;
   padding: 0.6rem 1.1rem;
   min-height: 44px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
   cursor: pointer;
   display: inline-flex;
@@ -294,7 +304,7 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
 .btn-small {
   min-height: 34px;
   padding: 0.25rem 0.7rem;
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
 }
 
 .linklike {
@@ -322,7 +332,7 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   align-items: center;
   gap: 0.75rem;
   color: var(--text-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   margin: 1.1rem 0;
@@ -334,11 +344,11 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
 
 .form-msg {
   border: 1px solid var(--danger);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: rgba(255, 138, 122, 0.08);
   color: var(--danger);
   padding: 0.6rem 0.8rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-md);
   margin: 0 0 1rem;
   overflow-wrap: anywhere;
 }
@@ -354,15 +364,27 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   color: var(--text-muted);
 }
 
-.status-ok { color: var(--accent-strong); font-size: 0.92rem; }
+/* Per-field validation errors (ValidationProblemDetails mapped onto inputs). */
+.field-error {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+.field input[aria-invalid="true"],
+.field textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.status-ok { color: var(--accent-strong); font-size: var(--fs-md); }
 .status-panel { margin-top: 0.5rem; }
 
 .badge {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: var(--fs-2xs);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0.15rem 0.6rem;
   border: 1px solid var(--border-strong);
   color: var(--text-muted);
@@ -384,7 +406,7 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   padding: 0.4rem 0;
   border-bottom: 1px dashed var(--border);
 }
-.props dt { color: var(--text-muted); font-size: 0.85rem; flex: none; }
+.props dt { color: var(--text-muted); font-size: var(--fs-sm); flex: none; }
 .props dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
 
 .code-list {
@@ -392,12 +414,12 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   padding: 0.75rem;
   margin: 0.6rem 0 0;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg-inset);
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: 0.3rem 1rem;
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
 }
 
 .item-list { list-style: none; padding: 0; margin: 0 0 0.75rem; }
@@ -411,7 +433,7 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   flex-wrap: wrap;
 }
 .item-list .item-main { min-width: 0; overflow-wrap: anywhere; }
-.item-list .item-sub { display: block; color: var(--text-muted); font-size: 0.78rem; }
+.item-list .item-sub { display: block; color: var(--text-muted); font-size: var(--fs-xs); }
 /* Keep row buttons (e.g. passkey Remove) right-aligned even after a wrap. */
 .item-list li > .btn { margin-left: auto; }
 /* Long unbroken titles: clamp to two lines instead of flooding the list. */
@@ -425,8 +447,8 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
 }
 
 .qr-figure { margin: 0 0 0.75rem; text-align: center; }
-.qr-figure svg { width: min(11rem, 70%); height: auto; background: #ffffff; padding: 8px; border-radius: 8px; }
-.qr-figure figcaption { color: var(--text-muted); font-size: 0.83rem; margin-top: 0.4rem; }
+.qr-figure svg { width: min(11rem, 70%); height: auto; background: #ffffff; padding: 8px; border-radius: var(--radius-md); }
+.qr-figure figcaption { color: var(--text-muted); font-size: var(--fs-sm); margin-top: 0.4rem; }
 
 /* ── Notes ─────────────────────────────────────────────────────────────── */
 
@@ -439,7 +461,7 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
 
 .note-detail {
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--bg-inset);
   padding: 0.9rem 1rem;
   margin-top: 0.75rem;
@@ -448,7 +470,7 @@ h4 { font-size: 0.95rem; margin: 0 0 0.5rem; }
   overflow-y: auto;
 }
 .note-detail h4 { overflow-wrap: anywhere; }
-.note-meta { color: var(--text-muted); font-size: 0.75rem; margin: 0.1rem 0 0.5rem; overflow-wrap: anywhere; }
+.note-meta { color: var(--text-muted); font-size: var(--fs-2xs); margin: 0.1rem 0 0.5rem; overflow-wrap: anywhere; }
 .note-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ── Motion preferences ────────────────────────────────────────────────── */

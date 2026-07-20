@@ -6,26 +6,28 @@ using Microsoft.Extensions.Options;
 namespace AuthStarter.Infrastructure.UnitTests.Email;
 
 /// <summary>
-/// AccountEmailSender 的測試：依 AppOptions 組出正確的確認／重設連結（token 已是 URL-safe、email 需百分比編碼），
-/// 並驗證<strong>盡力而為</strong>語意——底層傳輸失敗時不得把例外往外拋。
+/// AccountEmailSender 的測試：依 AppOptions 組出正確的確認／重設連結（token 已是 URL-safe、email 需百分比編碼）
+/// 後<strong>入列</strong>背景佇列（實際送出由 EmailDispatcherService 負責），並驗證兩道盡力而為防線——
+/// (1) per-收件者冷卻中的寄送靜默略過；(2) 佇列滿時丟棄且不擲例外。兩者都不得把失敗外溢給呼叫端。
 /// </summary>
 public sealed class AccountEmailSenderTests
 {
-    private sealed class CapturingTransport : IEmailTransport
+    private sealed class FakeQueue(bool accept = true) : IEmailQueue
     {
-        public EmailMessage? Last { get; private set; }
+        public List<QueuedEmail> Enqueued { get; } = [];
 
-        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken)
+        public bool TryEnqueue(QueuedEmail email)
         {
-            Last = message;
-            return Task.CompletedTask;
-        }
-    }
+            if (accept)
+            {
+                Enqueued.Add(email);
+            }
 
-    private sealed class ThrowingTransport : IEmailTransport
-    {
-        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("smtp down");
+            return accept;
+        }
+
+        public IAsyncEnumerable<QueuedEmail> DequeueAllAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException("測試僅驗證入列端。");
     }
 
     private static IOptions<AppOptions> BuildOptions() => Options.Create(new AppOptions
@@ -35,47 +37,69 @@ public sealed class AccountEmailSenderTests
         PasswordResetPath = "/reset-password",
     });
 
+    private static EmailSendThrottle Throttle(int cooldownSeconds) => new(
+        TimeProvider.System,
+        Options.Create(new EmailOptions { PerRecipientCooldownSeconds = cooldownSeconds }));
+
+    private static AccountEmailSender Sender(FakeQueue queue, int cooldownSeconds = 0) => new(
+        queue, Throttle(cooldownSeconds), BuildOptions(), NullLogger<AccountEmailSender>.Instance);
+
     [Fact]
-    public async Task SendEmailConfirmation_BuildsLinkWithUserIdAndToken()
+    public async Task SendEmailConfirmation_EnqueuesMessageWithUserIdAndTokenLink()
     {
-        var transport = new CapturingTransport();
-        var sender = new AccountEmailSender(transport, BuildOptions(), NullLogger<AccountEmailSender>.Instance);
+        var queue = new FakeQueue();
+        var sender = Sender(queue);
         var userId = Guid.NewGuid();
         var ticket = new EmailConfirmationTicket(userId, "user@example.com", "ENC123");
 
         await sender.SendEmailConfirmationAsync(ticket, TestContext.Current.CancellationToken);
 
-        Assert.NotNull(transport.Last);
+        var queued = Assert.Single(queue.Enqueued);
+        Assert.Equal("email-confirmation", queued.Purpose);
         var expected = $"https://app.example.com/confirm-email?userId={userId}&token=ENC123";
-        Assert.Contains(expected, transport.Last!.HtmlBody);
-        Assert.Contains(expected, transport.Last.TextBody);
-        Assert.Equal("user@example.com", transport.Last.ToEmail);
+        Assert.Contains(expected, queued.Message.HtmlBody);
+        Assert.Contains(expected, queued.Message.TextBody);
+        Assert.Equal("user@example.com", queued.Message.ToEmail);
     }
 
     [Fact]
-    public async Task SendPasswordReset_BuildsLinkWithEscapedEmailAndToken()
+    public async Task SendPasswordReset_EnqueuesMessageWithEscapedEmailAndTokenLink()
     {
-        var transport = new CapturingTransport();
-        var sender = new AccountEmailSender(transport, BuildOptions(), NullLogger<AccountEmailSender>.Instance);
+        var queue = new FakeQueue();
+        var sender = Sender(queue);
         var ticket = new PasswordResetTicket(Guid.NewGuid(), "a+b@example.com", "ENC456");
 
         await sender.SendPasswordResetAsync(ticket, TestContext.Current.CancellationToken);
 
-        Assert.NotNull(transport.Last);
+        var queued = Assert.Single(queue.Enqueued);
+        Assert.Equal("password-reset", queued.Purpose);
         var expected =
             $"https://app.example.com/reset-password?email={Uri.EscapeDataString("a+b@example.com")}&token=ENC456";
-        Assert.Contains(expected, transport.Last!.HtmlBody);
-        Assert.Contains(expected, transport.Last.TextBody);
+        Assert.Contains(expected, queued.Message.HtmlBody);
+        Assert.Contains(expected, queued.Message.TextBody);
     }
 
     [Fact]
-    public async Task Send_WhenTransportThrows_DoesNotThrow_BestEffort()
+    public async Task Send_WhenRecipientCooldownActive_SkipsSilently()
     {
-        var sender = new AccountEmailSender(
-            new ThrowingTransport(), BuildOptions(), NullLogger<AccountEmailSender>.Instance);
+        var queue = new FakeQueue();
+        var sender = Sender(queue, cooldownSeconds: 3600);
         var ticket = new EmailConfirmationTicket(Guid.NewGuid(), "user@example.com", "ENC");
 
-        // 盡力而為：傳輸失敗只記錄、不外溢——此呼叫不應拋例外。
+        await sender.SendEmailConfirmationAsync(ticket, TestContext.Current.CancellationToken);
+        // 冷卻中的第二封：不入列、不擲例外（呼叫端照樣回中性成功）。
+        await sender.SendEmailConfirmationAsync(ticket, TestContext.Current.CancellationToken);
+
+        Assert.Single(queue.Enqueued);
+    }
+
+    [Fact]
+    public async Task Send_WhenQueueIsFull_DoesNotThrow()
+    {
+        var sender = Sender(new FakeQueue(accept: false));
+        var ticket = new EmailConfirmationTicket(Guid.NewGuid(), "user@example.com", "ENC");
+
+        // 盡力而為：佇列滿只記錄、不外溢——此呼叫不應拋例外。
         await sender.SendEmailConfirmationAsync(ticket, TestContext.Current.CancellationToken);
     }
 }

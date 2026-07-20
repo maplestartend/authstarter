@@ -89,7 +89,7 @@
 | **Crypto** | **Argon2id** 雜湊（m=64 MiB, t=3, p=1）搭配透明 rehash + 可選的 pepper、**AES‑256‑GCM** 欄位加密（AEAD，AAD = 欄位名稱）、**envelope encryption**（由內嵌的 `kid` 選出 DEK）、供密文可搜尋的 **HMAC blind index** |
 | **Data** | PostgreSQL 17、EF Core 10 + Npgsql、`citext` email、由 client 產生的 **UUIDv7** key、原生 PG **enum**、`jsonb` + **GIN**、**keyset** pagination、code‑first migration |
 | **可上線（Production‑ready）** | RFC 9457 ProblemDetails、FluentValidation、Serilog（compact JSON、header redaction）、OpenTelemetry traces/metrics、per‑IP rate limiting、health check、OpenAPI 3.1 + Scalar |
-| **品質** | **364 個測試案例**——xUnit v3 單元測試 + 針對真實 Postgres 的 **Testcontainers** 整合測試（每個 assembly 一個 container + Respawn）、coverage ratchet gate、GitHub Actions CI（CodeQL、Trivy、gitleaks、dependency‑review） |
+| **品質** | **382 個測試案例**——xUnit v3 單元測試 + 針對真實 Postgres 的 **Testcontainers** 整合測試（每個 assembly 一個 container + Respawn）、coverage ratchet gate、GitHub Actions CI（CodeQL、Trivy、gitleaks、dependency‑review） |
 
 **2026 供應鏈意識**內建其中：這個 repo 刻意避開了在 2025 年轉為商業授權或引發贊助爭議的套件——
 **MediatR**（→ 一個約 30 行手寫的 dispatcher）、**AutoMapper**（→ 扁平的手寫 DTO）、
@@ -137,7 +137,7 @@ app 會**快速失敗**——它絕不會用一個 placeholder key 對外服務�
 
 ```bash
 make build         # dotnet build -c Release
-make test          # all 364 test cases (integration tests need Docker)
+make test          # all 382 test cases (integration tests need Docker)
 make coverage      # collect coverage, merge a report, enforce the ratchet gate
 make migration name=AddSomething   # scaffold an EF migration
 make bundle        # produce the self-contained migration bundle for gated prod deploys
@@ -346,15 +346,15 @@ Postgres，讓重啟不會使未使用的信件連結／進行中的 passkey 流
 
 ## 🧪 測試與品質關卡
 
-**364 個測試案例**，形塑成一個金字塔：
+**382 個測試案例**，形塑成一個金字塔：
 
 | 專案 | 案例數 | 範圍 | Postgres？ |
 |---|---:|---|:-:|
 | `Domain.UnitTests` | 16 | entity / value‑object 不變式 | — |
 | `Application.UnitTests` | 104 | handler + validator（NSubstitute 只用在 port 邊界） | — |
-| `Infrastructure.UnitTests` | 124 | crypto、JWT、email 適配器 | — |
+| `Infrastructure.UnitTests` | 141 | crypto、JWT、email 適配器 | — |
 | `Infrastructure.IntegrationTests` | 62 | services 針對**真實** Postgres | ✅ |
-| `Api.IntegrationTests` | 58 | 透過 `WebApplicationFactory<Program>` 的全流程 HTTP E2E | ✅ |
+| `Api.IntegrationTests` | 59 | 透過 `WebApplicationFactory<Program>` 的全流程 HTTP E2E | ✅ |
 
 - 整合測試使用 **Testcontainers**（`postgres:17`）——**每個 assembly 一個 container**（`[assembly:
   AssemblyFixture]`，只啟動 + 遷移一次），並以 **Respawn** 在測試之間重置資料。絕不使用 EF InMemory，

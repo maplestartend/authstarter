@@ -71,6 +71,8 @@
           <button type="button" class="linklike" data-view="register">Create an account</button>
           <span aria-hidden="true">·</span>
           <button type="button" class="linklike" data-view="forgot">Forgot password?</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" class="linklike" data-view="resend">Resend confirmation</button>
         </p>
       </div>
     </section>
@@ -97,7 +99,7 @@
             <button type="button" class="btn btn-ghost" data-view="signin">Cancel</button>
           </div>
         </form>
-        <p class="hint">MFA token expires at <time id="tfa-expires"></time>.</p>
+        <p class="hint">MFA token expires in <time id="tfa-expires"></time>.</p>
       </div>
     </section>
 
@@ -156,6 +158,27 @@
           </div>
         </form>
         <p class="status-ok" role="status" id="forgot-done" hidden></p>
+      </div>
+    </section>
+
+    <!-- ══ Resend confirmation (standalone entry from the sign-in page) ══ -->
+    <section id="view-resend" class="view view-narrow" hidden aria-labelledby="h-resend">
+      <div class="card auth-card">
+        <h2 id="h-resend">Resend confirmation email</h2>
+        <p class="lead">Unconfirmed accounts cannot sign in. Enter your email and a fresh confirmation
+          link is sent if the account exists and is not confirmed yet — the response never reveals which.</p>
+        <form id="form-resend-standalone">
+          <div class="field">
+            <label for="resend-email">Email</label>
+            <input id="resend-email" name="email" type="email" autocomplete="email" required />
+          </div>
+          <p class="form-msg" id="resend-standalone-msg" role="alert" hidden></p>
+          <div class="btn-row">
+            <button type="submit" class="btn btn-primary">Send confirmation link</button>
+            <button type="button" class="btn btn-ghost" data-view="signin">Back to sign in</button>
+          </div>
+        </form>
+        <p class="status-ok" role="status" id="resend-standalone-done" hidden></p>
       </div>
     </section>
 
