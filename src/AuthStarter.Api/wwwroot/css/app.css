@@ -133,6 +133,30 @@ body {
   flex: none;
 }
 
+/* Right-hand header cluster: session chip + language toggle. */
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* Language toggle: pill button echoing .brand-tag / .session-chip. */
+.lang-toggle {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  padding: 0.3rem 0.85rem;
+  min-height: 34px;
+  cursor: pointer;
+}
+.lang-toggle:hover { color: var(--text); border-color: var(--accent); }
+
 .site-footer {
   margin-top: auto;
   padding: 1.5rem clamp(1rem, 4vw, 2.5rem) 2rem;

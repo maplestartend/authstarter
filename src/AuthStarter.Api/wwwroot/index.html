@@ -15,7 +15,9 @@
   <script src="js/app.js" type="module"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to main content</a>
+  <!-- English defaults stay inline as the first-paint fallback; js/i18n.js
+       re-applies every [data-i18n*] element when the language is zh-TW. -->
+  <a class="skip-link" href="#main" data-i18n="app.skip-link">Skip to main content</a>
 
   <header class="site-header">
     <div class="brand">
@@ -24,12 +26,18 @@
         <path fill="#0c1118" d="M8 4.2a2.2 2.2 0 0 0-1 4.2v2.4l1 1 1-1-.6-.6.6-.6-.6-.6.6-.7V8.4a2.2 2.2 0 0 0-1-4.2zm0 1.4a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6z"/>
       </svg>
       <h1 class="brand-name">AuthStarter</h1>
-      <span class="brand-tag">demo console</span>
+      <span class="brand-tag" data-i18n="app.brand-tag">demo console</span>
     </div>
-    <p class="session-chip" id="session-chip" hidden>
-      <span class="dot" aria-hidden="true"></span>
-      <span id="session-chip-text"></span>
-    </p>
+    <div class="header-tools">
+      <p class="session-chip" id="session-chip" hidden>
+        <span class="dot" aria-hidden="true"></span>
+        <span id="session-chip-text"></span>
+      </p>
+      <!-- Shows the language you would switch TO ("中文" while in English). -->
+      <button type="button" class="lang-toggle" id="btn-lang-toggle"
+              data-i18n="lang.toggle-label" data-i18n-aria-label="lang.toggle-aria"
+              lang="zh-TW" aria-label="中文 — switch the interface to Traditional Chinese">中文</button>
+    </div>
   </header>
 
   <main id="main">
@@ -37,42 +45,42 @@
     <!-- ══ Sign in ══════════════════════════════════════════════════════ -->
     <section id="view-signin" class="view view-narrow" hidden aria-labelledby="h-signin">
       <div class="card auth-card">
-        <h2 id="h-signin">Sign in</h2>
-        <p class="lead">Every control on this page calls the real API — JWT access tokens, rotating
+        <h2 id="h-signin" data-i18n="signin.title">Sign in</h2>
+        <p class="lead" data-i18n="signin.lead">Every control on this page calls the real API — JWT access tokens, rotating
           refresh tokens, TOTP 2FA, passkeys and field-level encryption, live.</p>
 
         <form id="form-signin">
           <div class="field">
-            <label for="signin-email">Email</label>
+            <label for="signin-email" data-i18n="common.email">Email</label>
             <input id="signin-email" name="email" type="email" autocomplete="username webauthn" required />
           </div>
           <div class="field">
-            <label for="signin-password">Password</label>
+            <label for="signin-password" data-i18n="common.password">Password</label>
             <input id="signin-password" name="password" type="password" autocomplete="current-password" required />
           </div>
           <p class="form-msg" id="signin-msg" role="alert" hidden></p>
           <div class="btn-row">
-            <button type="submit" class="btn btn-primary">Sign in</button>
-            <button type="button" class="btn btn-ghost" id="btn-demo-login" hidden>Use the demo account</button>
+            <button type="submit" class="btn btn-primary" data-i18n="signin.submit">Sign in</button>
+            <button type="button" class="btn btn-ghost" id="btn-demo-login" data-i18n="signin.demo-btn" hidden>Use the demo account</button>
           </div>
         </form>
 
-        <div class="divider"><span>or</span></div>
+        <div class="divider"><span data-i18n="signin.or">or</span></div>
 
         <button type="button" class="btn btn-outline btn-block" id="btn-passkey-login">
           <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10.5 1a4.5 4.5 0 0 0-4.36 5.62L1 11.75V15h3.25l.75-.75V13h1.25l.75-.75V11h1.25l.62-.62A4.5 4.5 0 1 0 10.5 1zm1.25 4.5a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
-          Sign in with a passkey
+          <span data-i18n="signin.passkey-btn">Sign in with a passkey</span>
         </button>
-        <p class="hint" id="passkey-login-hint">Usernameless by default — leave the email field empty and pick a
+        <p class="hint" id="passkey-login-hint" data-i18n="signin.passkey-hint">Usernameless by default — leave the email field empty and pick a
           discoverable credential, or fill it in to hint which passkey to use.</p>
         <p class="form-msg" id="passkey-login-msg" role="alert" hidden></p>
 
         <p class="auth-links">
-          <button type="button" class="linklike" data-view="register">Create an account</button>
+          <button type="button" class="linklike" data-view="register" data-i18n="signin.create-account">Create an account</button>
           <span aria-hidden="true">·</span>
-          <button type="button" class="linklike" data-view="forgot">Forgot password?</button>
+          <button type="button" class="linklike" data-view="forgot" data-i18n="signin.forgot">Forgot password?</button>
           <span aria-hidden="true">·</span>
-          <button type="button" class="linklike" data-view="resend">Resend confirmation</button>
+          <button type="button" class="linklike" data-view="resend" data-i18n="signin.resend">Resend confirmation</button>
         </p>
       </div>
     </section>
@@ -80,61 +88,61 @@
     <!-- ══ Two-factor step ═══════════════════════════════════════════════ -->
     <section id="view-2fa" class="view view-narrow" hidden aria-labelledby="h-2fa">
       <div class="card auth-card">
-        <h2 id="h-2fa">Two-factor verification</h2>
-        <p class="lead">Password accepted — this account has TOTP 2FA enabled, so the login is two-stage.
+        <h2 id="h-2fa" data-i18n="tfa.title">Two-factor verification</h2>
+        <p class="lead" data-i18n="tfa.lead">Password accepted — this account has TOTP 2FA enabled, so the login is two-stage.
           The server issued a short-lived MFA token instead of real tokens.</p>
         <form id="form-2fa">
           <div class="field">
-            <label for="tfa-code" id="tfa-code-label">6-digit authenticator code</label>
+            <label for="tfa-code" id="tfa-code-label" data-i18n="tfa.label-code">6-digit authenticator code</label>
             <input id="tfa-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"
                    spellcheck="false" required />
           </div>
           <div class="field field-check">
             <input id="tfa-recovery" name="isRecoveryCode" type="checkbox" />
-            <label for="tfa-recovery">Use a recovery code instead</label>
+            <label for="tfa-recovery" data-i18n="tfa.use-recovery">Use a recovery code instead</label>
           </div>
           <p class="form-msg" id="tfa-msg" role="alert" hidden></p>
           <div class="btn-row">
-            <button type="submit" class="btn btn-primary">Verify &amp; sign in</button>
-            <button type="button" class="btn btn-ghost" data-view="signin">Cancel</button>
+            <button type="submit" class="btn btn-primary" data-i18n="tfa.submit">Verify &amp; sign in</button>
+            <button type="button" class="btn btn-ghost" data-view="signin" data-i18n="common.cancel">Cancel</button>
           </div>
         </form>
-        <p class="hint">MFA token expires in <time id="tfa-expires"></time>.</p>
+        <p class="hint"><span data-i18n="tfa.expires-label">MFA token expires in</span> <time id="tfa-expires"></time></p>
       </div>
     </section>
 
     <!-- ══ Register ══════════════════════════════════════════════════════ -->
     <section id="view-register" class="view view-narrow" hidden aria-labelledby="h-register">
       <div class="card auth-card">
-        <h2 id="h-register">Create an account</h2>
-        <p class="lead">Registration sends a real confirmation email; unconfirmed accounts cannot sign in.</p>
+        <h2 id="h-register" data-i18n="register.title">Create an account</h2>
+        <p class="lead" data-i18n="register.lead">Registration sends a real confirmation email; unconfirmed accounts cannot sign in.</p>
         <form id="form-register">
           <div class="field">
-            <label for="reg-email">Email</label>
+            <label for="reg-email" data-i18n="common.email">Email</label>
             <input id="reg-email" name="email" type="email" autocomplete="email" required />
           </div>
           <div class="field">
-            <label for="reg-password">Password</label>
+            <label for="reg-password" data-i18n="common.password">Password</label>
             <input id="reg-password" name="password" type="password" autocomplete="new-password"
                    minlength="12" required aria-describedby="reg-password-hint" />
-            <p class="hint" id="reg-password-hint">At least 12 characters (hashed with Argon2id, never stored in plaintext).</p>
+            <p class="hint" id="reg-password-hint" data-i18n="register.password-hint">At least 12 characters (hashed with Argon2id, never stored in plaintext).</p>
           </div>
           <p class="form-msg" id="reg-msg" role="alert" hidden></p>
           <div class="btn-row">
-            <button type="submit" class="btn btn-primary">Register</button>
-            <button type="button" class="btn btn-ghost" data-view="signin">Back to sign in</button>
+            <button type="submit" class="btn btn-primary" data-i18n="register.submit">Register</button>
+            <button type="button" class="btn btn-ghost" data-view="signin" data-i18n="common.back-to-signin">Back to sign in</button>
           </div>
         </form>
         <div id="reg-done" class="status-panel" hidden>
           <p class="status-ok" role="status" id="reg-done-msg"></p>
-          <p class="hint">The response is intentionally the same whether or not the email already exists
+          <p class="hint" data-i18n="register.done-hint">The response is intentionally the same whether or not the email already exists
             (anti-enumeration), and re-submitting the register form never re-sends. No email after a minute?
             Check your spam folder, then use “Resend confirmation email” — or just sign in with the demo
             account. (Local dev uses the Logging provider: the link lands in the server log instead.)</p>
           <p class="form-msg" id="resend-msg" role="alert" hidden></p>
           <div class="btn-row">
-            <button type="button" class="btn btn-outline" id="btn-resend-confirmation">Resend confirmation email</button>
-            <button type="button" class="btn btn-ghost" data-view="signin">Go to sign in</button>
+            <button type="button" class="btn btn-outline" id="btn-resend-confirmation" data-i18n="register.resend-btn">Resend confirmation email</button>
+            <button type="button" class="btn btn-ghost" data-view="signin" data-i18n="common.go-to-signin">Go to sign in</button>
           </div>
         </div>
       </div>
@@ -143,18 +151,18 @@
     <!-- ══ Forgot password ═══════════════════════════════════════════════ -->
     <section id="view-forgot" class="view view-narrow" hidden aria-labelledby="h-forgot">
       <div class="card auth-card">
-        <h2 id="h-forgot">Forgot password</h2>
-        <p class="lead">A reset link (valid for one hour) is emailed if the account exists — the response
+        <h2 id="h-forgot" data-i18n="forgot.title">Forgot password</h2>
+        <p class="lead" data-i18n="forgot.lead">A reset link (valid for one hour) is emailed if the account exists — the response
           never reveals whether it does.</p>
         <form id="form-forgot">
           <div class="field">
-            <label for="forgot-email">Email</label>
+            <label for="forgot-email" data-i18n="common.email">Email</label>
             <input id="forgot-email" name="email" type="email" autocomplete="email" required />
           </div>
           <p class="form-msg" id="forgot-msg" role="alert" hidden></p>
           <div class="btn-row">
-            <button type="submit" class="btn btn-primary">Send reset link</button>
-            <button type="button" class="btn btn-ghost" data-view="signin">Back to sign in</button>
+            <button type="submit" class="btn btn-primary" data-i18n="forgot.submit">Send reset link</button>
+            <button type="button" class="btn btn-ghost" data-view="signin" data-i18n="common.back-to-signin">Back to sign in</button>
           </div>
         </form>
         <p class="status-ok" role="status" id="forgot-done" hidden></p>
@@ -164,18 +172,18 @@
     <!-- ══ Resend confirmation (standalone entry from the sign-in page) ══ -->
     <section id="view-resend" class="view view-narrow" hidden aria-labelledby="h-resend">
       <div class="card auth-card">
-        <h2 id="h-resend">Resend confirmation email</h2>
-        <p class="lead">Unconfirmed accounts cannot sign in. Enter your email and a fresh confirmation
+        <h2 id="h-resend" data-i18n="resend.title">Resend confirmation email</h2>
+        <p class="lead" data-i18n="resend.lead">Unconfirmed accounts cannot sign in. Enter your email and a fresh confirmation
           link is sent if the account exists and is not confirmed yet — the response never reveals which.</p>
         <form id="form-resend-standalone">
           <div class="field">
-            <label for="resend-email">Email</label>
+            <label for="resend-email" data-i18n="common.email">Email</label>
             <input id="resend-email" name="email" type="email" autocomplete="email" required />
           </div>
           <p class="form-msg" id="resend-standalone-msg" role="alert" hidden></p>
           <div class="btn-row">
-            <button type="submit" class="btn btn-primary">Send confirmation link</button>
-            <button type="button" class="btn btn-ghost" data-view="signin">Back to sign in</button>
+            <button type="submit" class="btn btn-primary" data-i18n="resend.submit">Send confirmation link</button>
+            <button type="button" class="btn btn-ghost" data-view="signin" data-i18n="common.back-to-signin">Back to sign in</button>
           </div>
         </form>
         <p class="status-ok" role="status" id="resend-standalone-done" hidden></p>
@@ -185,24 +193,24 @@
     <!-- ══ Reset password (landing page for the emailed link) ═══════════ -->
     <section id="view-reset" class="view view-narrow" hidden aria-labelledby="h-reset">
       <div class="card auth-card">
-        <h2 id="h-reset">Reset your password</h2>
+        <h2 id="h-reset" data-i18n="reset.title">Reset your password</h2>
         <form id="form-reset">
           <div class="field">
-            <label for="reset-password">New password</label>
+            <label for="reset-password" data-i18n="reset.new-password">New password</label>
             <input id="reset-password" name="newPassword" type="password" autocomplete="new-password"
                    minlength="12" required aria-describedby="reset-password-hint" />
-            <p class="hint" id="reset-password-hint">At least 12 characters. On success every existing refresh
+            <p class="hint" id="reset-password-hint" data-i18n="reset.password-hint">At least 12 characters. On success every existing refresh
               token for the account is revoked.</p>
           </div>
           <p class="form-msg" id="reset-msg" role="alert" hidden></p>
           <div class="btn-row">
-            <button type="submit" class="btn btn-primary">Set new password</button>
-            <button type="button" class="btn btn-ghost" data-view="signin">Back to sign in</button>
+            <button type="submit" class="btn btn-primary" data-i18n="reset.submit">Set new password</button>
+            <button type="button" class="btn btn-ghost" data-view="signin" data-i18n="common.back-to-signin">Back to sign in</button>
           </div>
         </form>
         <div id="reset-done" class="status-panel" hidden>
           <p class="status-ok" role="status" id="reset-done-msg"></p>
-          <button type="button" class="btn btn-outline" data-view="signin">Go to sign in</button>
+          <button type="button" class="btn btn-outline" data-view="signin" data-i18n="common.go-to-signin">Go to sign in</button>
         </div>
       </div>
     </section>
@@ -210,10 +218,11 @@
     <!-- ══ Confirm email (landing page for the emailed link) ════════════ -->
     <section id="view-confirm" class="view view-narrow" hidden aria-labelledby="h-confirm">
       <div class="card auth-card">
-        <h2 id="h-confirm">Email confirmation</h2>
-        <p class="form-msg is-info" id="confirm-msg" role="status">Confirming your email address…</p>
+        <h2 id="h-confirm" data-i18n="confirm.title">Email confirmation</h2>
+        <!-- app.js drops the data-i18n attribute once the outcome replaces this text. -->
+        <p class="form-msg is-info" id="confirm-msg" role="status" data-i18n="confirm.in-progress">Confirming your email address…</p>
         <div class="btn-row">
-          <button type="button" class="btn btn-primary" data-view="signin">Go to sign in</button>
+          <button type="button" class="btn btn-primary" data-view="signin" data-i18n="common.go-to-signin">Go to sign in</button>
         </div>
       </div>
     </section>
@@ -221,8 +230,8 @@
     <!-- ══ Dashboard ═════════════════════════════════════════════════════ -->
     <section id="view-dashboard" class="view" hidden aria-labelledby="h-dashboard">
       <div class="dash-head">
-        <h2 id="h-dashboard">Signed in as <span class="mono" id="dash-email">…</span></h2>
-        <button type="button" class="btn btn-outline" id="btn-signout">Sign out</button>
+        <h2 id="h-dashboard"><span data-i18n="dash.signed-in-as">Signed in as</span> <span class="mono" id="dash-email">…</span></h2>
+        <button type="button" class="btn btn-outline" id="btn-signout" data-i18n="dash.signout">Sign out</button>
       </div>
       <p class="form-msg" id="dash-msg" role="alert" hidden></p>
 
@@ -230,149 +239,149 @@
 
         <!-- Profile -->
         <article class="card" aria-labelledby="h-profile">
-          <h3 id="h-profile">Profile <span class="h-note">GET /users/me</span></h3>
+          <h3 id="h-profile"><span data-i18n="profile.title">Profile</span> <span class="h-note">GET /users/me</span></h3>
           <dl class="props" id="profile-props">
-            <div><dt>Email</dt><dd class="mono" id="profile-email">…</dd></div>
-            <div><dt>Email confirmed</dt><dd id="profile-confirmed">…</dd></div>
-            <div><dt>Two-factor</dt><dd id="profile-2fa">…</dd></div>
-            <div><dt>Roles</dt><dd id="profile-roles">…</dd></div>
-            <div><dt>Created</dt><dd id="profile-created">…</dd></div>
+            <div><dt data-i18n="common.email">Email</dt><dd class="mono" id="profile-email">…</dd></div>
+            <div><dt data-i18n="profile.email-confirmed">Email confirmed</dt><dd id="profile-confirmed">…</dd></div>
+            <div><dt data-i18n="profile.two-factor">Two-factor</dt><dd id="profile-2fa">…</dd></div>
+            <div><dt data-i18n="profile.roles">Roles</dt><dd id="profile-roles">…</dd></div>
+            <div><dt data-i18n="profile.created">Created</dt><dd id="profile-created">…</dd></div>
           </dl>
-          <p class="hint">Full name / date of birth (not shown here) are stored AES-256-GCM-encrypted with a
+          <p class="hint" data-i18n="profile.hint">Full name / date of birth (not shown here) are stored AES-256-GCM-encrypted with a
             blind index for exact-match lookups.</p>
         </article>
 
         <!-- Session / tokens -->
         <article class="card" aria-labelledby="h-session">
-          <h3 id="h-session">Session &amp; tokens <span class="h-note">POST /auth/refresh</span></h3>
+          <h3 id="h-session"><span data-i18n="session.title">Session &amp; tokens</span> <span class="h-note">POST /auth/refresh</span></h3>
           <dl class="props">
-            <div><dt>Access token</dt><dd class="mono" id="token-access">…</dd></div>
-            <div><dt>Expires in</dt><dd><span class="mono countdown" id="token-countdown" role="timer" aria-label="Access token time remaining">…</span></dd></div>
-            <div><dt>Refresh token</dt><dd class="mono" id="token-refresh">…</dd></div>
+            <div><dt data-i18n="session.access-token">Access token</dt><dd class="mono" id="token-access">…</dd></div>
+            <div><dt data-i18n="session.expires-in">Expires in</dt><dd><span class="mono countdown" id="token-countdown" role="timer" aria-label="Access token time remaining" data-i18n-aria-label="session.countdown-aria">…</span></dd></div>
+            <div><dt data-i18n="session.refresh-token">Refresh token</dt><dd class="mono" id="token-refresh">…</dd></div>
           </dl>
           <p class="form-msg" id="session-msg" role="status" hidden></p>
           <div class="btn-row">
-            <button type="button" class="btn btn-primary" id="btn-refresh">Refresh tokens</button>
+            <button type="button" class="btn btn-primary" id="btn-refresh" data-i18n="session.refresh-btn">Refresh tokens</button>
           </div>
-          <p class="hint">Each refresh <strong>rotates</strong> the refresh token; reusing a revoked one trips
+          <p class="hint" data-i18n-html="session.hint">Each refresh <strong>rotates</strong> the refresh token; reusing a revoked one trips
             reuse detection and revokes the whole token family.</p>
         </article>
 
         <!-- Two-factor -->
         <article class="card" aria-labelledby="h-2fa-card">
-          <h3 id="h-2fa-card">Two-factor (TOTP) <span class="h-note">/auth/2fa</span></h3>
-          <p id="tfa-status-line">Status: <span class="badge" id="tfa-status-badge">…</span>
+          <h3 id="h-2fa-card"><span data-i18n="tfa.card-title">Two-factor (TOTP)</span> <span class="h-note">/auth/2fa</span></h3>
+          <p id="tfa-status-line"><span data-i18n="tfa.status-label">Status:</span> <span class="badge" id="tfa-status-badge">…</span>
             <span id="tfa-recovery-left"></span></p>
           <p class="form-msg" id="tfa-card-msg" role="alert" hidden></p>
 
           <div id="tfa-enroll-start">
             <div class="btn-row">
-              <button type="button" class="btn btn-primary" id="btn-tfa-enroll">Enable 2FA</button>
+              <button type="button" class="btn btn-primary" id="btn-tfa-enroll" data-i18n="tfa.enable-btn">Enable 2FA</button>
             </div>
           </div>
 
           <div id="tfa-enroll-confirm" hidden>
             <figure class="qr-figure">
-              <div id="tfa-qr" role="img" aria-label="QR code for the authenticator enrollment (otpauth URI)"></div>
-              <figcaption>Scan with any authenticator app (or add the key manually).</figcaption>
+              <div id="tfa-qr" role="img" aria-label="QR code for the authenticator enrollment (otpauth URI)" data-i18n-aria-label="tfa.qr-aria"></div>
+              <figcaption data-i18n="tfa.qr-caption">Scan with any authenticator app (or add the key manually).</figcaption>
             </figure>
             <dl class="props">
-              <div><dt>Shared key</dt><dd class="mono wrap" id="tfa-sharedkey"></dd></div>
+              <div><dt data-i18n="tfa.shared-key">Shared key</dt><dd class="mono wrap" id="tfa-sharedkey"></dd></div>
             </dl>
             <form id="form-tfa-confirm">
               <div class="field">
-                <label for="tfa-confirm-code">Code from your authenticator app</label>
+                <label for="tfa-confirm-code" data-i18n="tfa.confirm-code-label">Code from your authenticator app</label>
                 <input id="tfa-confirm-code" type="text" inputmode="numeric" autocomplete="one-time-code"
                        spellcheck="false" required />
               </div>
               <div class="btn-row">
-                <button type="submit" class="btn btn-primary">Confirm &amp; enable</button>
-                <button type="button" class="btn btn-ghost" id="btn-tfa-enroll-cancel">Cancel</button>
+                <button type="submit" class="btn btn-primary" data-i18n="tfa.confirm-btn">Confirm &amp; enable</button>
+                <button type="button" class="btn btn-ghost" id="btn-tfa-enroll-cancel" data-i18n="common.cancel">Cancel</button>
               </div>
             </form>
           </div>
 
           <div id="tfa-recovery-codes" hidden>
-            <p class="status-ok" role="status" id="tfa-recovery-heading">2FA is enabled. Save these one-time recovery codes now —
+            <p class="status-ok" role="status" id="tfa-recovery-heading" data-i18n="tfa.recovery-heading">2FA is enabled. Save these one-time recovery codes now —
               the server stores only hashes and can never show them again:</p>
             <ul class="code-list mono" id="tfa-recovery-list"></ul>
           </div>
 
           <form id="form-tfa-disable" hidden>
             <div class="field">
-              <label for="tfa-disable-code">TOTP or recovery code</label>
+              <label for="tfa-disable-code" data-i18n="tfa.disable-code-label">TOTP or recovery code</label>
               <input id="tfa-disable-code" type="text" inputmode="numeric" autocomplete="one-time-code"
                      spellcheck="false" required />
             </div>
             <div class="btn-row">
-              <button type="submit" class="btn btn-danger">Disable 2FA</button>
+              <button type="submit" class="btn btn-danger" data-i18n="tfa.disable-btn">Disable 2FA</button>
             </div>
           </form>
-          <p class="hint">Once enabled, password sign-in becomes two-stage: password → short-lived MFA token →
+          <p class="hint" data-i18n="tfa.card-hint">Once enabled, password sign-in becomes two-stage: password → short-lived MFA token →
             TOTP/recovery code → tokens.</p>
         </article>
 
         <!-- Passkeys -->
         <article class="card" aria-labelledby="h-passkeys">
-          <h3 id="h-passkeys">Passkeys (WebAuthn) <span class="h-note">/auth/passkeys</span></h3>
+          <h3 id="h-passkeys"><span data-i18n="passkey.card-title">Passkeys (WebAuthn)</span> <span class="h-note">/auth/passkeys</span></h3>
           <p class="form-msg" id="passkey-msg" role="alert" hidden></p>
-          <ul class="item-list" id="passkey-list" aria-label="Registered passkeys"></ul>
-          <p class="hint" id="passkey-empty">Loading…</p>
+          <ul class="item-list" id="passkey-list" aria-label="Registered passkeys" data-i18n-aria-label="passkey.list-aria"></ul>
+          <p class="hint" id="passkey-empty" data-i18n="common.loading">Loading…</p>
           <form id="form-passkey-register">
             <div class="field">
-              <label for="passkey-name">Name for the new passkey <span class="optional">(optional)</span></label>
-              <input id="passkey-name" type="text" maxlength="64" autocomplete="off" placeholder="e.g. This laptop" />
+              <label for="passkey-name"><span data-i18n="passkey.name-label">Name for the new passkey</span> <span class="optional" data-i18n="common.optional">(optional)</span></label>
+              <input id="passkey-name" type="text" maxlength="64" autocomplete="off" placeholder="e.g. This laptop" data-i18n-placeholder="passkey.name-placeholder" />
             </div>
             <div class="btn-row">
-              <button type="submit" class="btn btn-primary">Register a passkey</button>
+              <button type="submit" class="btn btn-primary" data-i18n="passkey.register-btn">Register a passkey</button>
             </div>
           </form>
-          <p class="hint">The WebAuthn challenge lives in a same-origin cookie — which is exactly why this demo
+          <p class="hint" data-i18n="passkey.card-hint">The WebAuthn challenge lives in a same-origin cookie — which is exactly why this demo
             UI is served by the API itself instead of a cross-origin SPA. Passkey login counts as strong,
             phishing-resistant authentication and skips 2FA.</p>
         </article>
 
         <!-- Secure notes -->
         <article class="card card-wide" aria-labelledby="h-notes">
-          <h3 id="h-notes">Secure notes <span class="h-note">/notes</span></h3>
-          <p class="callout">Note content is encrypted <strong>at rest with AES-256-GCM</strong> (envelope
+          <h3 id="h-notes"><span data-i18n="notes.card-title">Secure notes</span> <span class="h-note">/notes</span></h3>
+          <p class="callout" data-i18n-html="notes.callout">Note content is encrypted <strong>at rest with AES-256-GCM</strong> (envelope
             encryption, per-field AAD binding) — the database only ever sees ciphertext. What you read back
             below has been decrypted on the server for you, the verified owner.</p>
           <div class="notes-layout">
             <form id="form-note-create" novalidate><!-- novalidate kept on purpose: shows the server-side FluentValidation errors -->
               <div class="field">
-                <label for="note-title">Title</label>
+                <label for="note-title" data-i18n="notes.title-label">Title</label>
                 <input id="note-title" type="text" maxlength="200" required />
               </div>
               <div class="field">
-                <label for="note-content">Content <span class="optional">(encrypted at rest)</span></label>
+                <label for="note-content"><span data-i18n="notes.content-label">Content</span> <span class="optional" data-i18n="notes.encrypted-at-rest">(encrypted at rest)</span></label>
                 <textarea id="note-content" rows="4" maxlength="10000" required></textarea>
               </div>
               <div class="field-pair">
                 <div class="field">
-                  <label for="note-category">Category</label>
+                  <label for="note-category" data-i18n="notes.category-label">Category</label>
                   <select id="note-category">
-                    <option value="Personal">Personal</option>
-                    <option value="Work">Work</option>
-                    <option value="Finance">Finance</option>
-                    <option value="Other">Other</option>
+                    <option value="Personal" data-i18n="category.Personal">Personal</option>
+                    <option value="Work" data-i18n="category.Work">Work</option>
+                    <option value="Finance" data-i18n="category.Finance">Finance</option>
+                    <option value="Other" data-i18n="category.Other">Other</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label for="note-tags">Tags <span class="optional">(comma-separated, optional)</span></label>
-                  <input id="note-tags" type="text" autocomplete="off" placeholder="demo, secrets" />
+                  <label for="note-tags"><span data-i18n="notes.tags-label">Tags</span> <span class="optional" data-i18n="notes.tags-optional">(comma-separated, optional)</span></label>
+                  <input id="note-tags" type="text" autocomplete="off" placeholder="demo, secrets" data-i18n-placeholder="notes.tags-placeholder" />
                 </div>
               </div>
               <p class="form-msg" id="note-msg" role="alert" hidden></p>
               <div class="btn-row">
-                <button type="submit" class="btn btn-primary">Create encrypted note</button>
+                <button type="submit" class="btn btn-primary" data-i18n="notes.create-btn">Create encrypted note</button>
               </div>
             </form>
             <div class="notes-browse">
-              <h4>Your notes</h4>
-              <ul class="item-list" id="note-list" aria-label="Your notes"></ul>
-              <p class="hint" id="note-empty">Loading…</p>
-              <button type="button" class="btn btn-outline btn-small" id="btn-notes-more" hidden>Load more</button>
+              <h4 data-i18n="notes.your-notes">Your notes</h4>
+              <ul class="item-list" id="note-list" aria-label="Your notes" data-i18n-aria-label="notes.list-aria"></ul>
+              <p class="hint" id="note-empty" data-i18n="common.loading">Loading…</p>
+              <button type="button" class="btn btn-outline btn-small" id="btn-notes-more" data-i18n="notes.load-more" hidden>Load more</button>
               <div class="note-detail" id="note-detail" hidden>
                 <h4 id="note-detail-title"></h4>
                 <p class="note-meta mono" id="note-detail-meta"></p>
@@ -388,12 +397,12 @@
   </main>
 
   <footer class="site-footer">
-    <p>This is the <strong>demo UI</strong> of
+    <p data-i18n-html="footer.p1">This is the <strong>demo UI</strong> of
       <a href="https://github.com/maplestartend/authstarter" rel="noopener">AuthStarter</a> — an API-first
       .NET 10 + PostgreSQL authentication template. The UI is a hand-written static page served by the API
       itself (same origin, no build step, no CDN). Prefer raw HTTP? Open the
       <a href="/scalar/v1">interactive API reference</a>.</p>
-    <p class="small">QR rendering by <a href="https://github.com/kazuhikoarase/qrcode-generator" rel="noopener">qrcode-generator</a>
+    <p class="small" data-i18n-html="footer.p2">QR rendering by <a href="https://github.com/kazuhikoarase/qrcode-generator" rel="noopener">qrcode-generator</a>
       (MIT, vendored). Tokens are kept in <code>sessionStorage</code> for demo transparency — a production SPA
       would keep them in memory behind a BFF.</p>
   </footer>

@@ -26,7 +26,8 @@
 - **Demo UI**——根路徑 **`/`** 供應一個手寫的同源示範主控台（選配旗標 `Demo__Ui__Enabled`；
   零建置、零 CDN）：註冊 → 確認信箱 → 登入、看 access token 倒數與 **refresh token 輪替**、
   掃 QR 啟用 **TOTP 2FA**、註冊 **passkey 並以它免密碼登入**（WebAuthn——這正是 UI 由 API
-  自己供應的原因：challenge 存在同源 cookie 裡）、建立 **AES-256-GCM 加密筆記**。
+  自己供應的原因：challenge 存在同源 cookie 裡）、建立 **AES-256-GCM 加密筆記**。主控台支援
+  **中英雙語**（依瀏覽器語言自動偵測，header 一鍵切換）。
 - **Demo 帳號**——部署會 seed 一個信箱已確認、可直接登入的示範帳號（`Demo__SeedUser__*` 旗標）：
   **Email / 密碼：**`demo@authstarter.dev` / `Demo-AuthStarter-2026!`。註冊流程也能操作，
   但本 demo 透過測試用 SMTP 網域寄信、只能送達維運者信箱——建議直接從 demo 帳號開始體驗。
@@ -89,7 +90,7 @@
 | **Crypto** | **Argon2id** 雜湊（m=64 MiB, t=3, p=1）搭配透明 rehash + 可選的 pepper、**AES‑256‑GCM** 欄位加密（AEAD，AAD = 欄位名稱）、**envelope encryption**（由內嵌的 `kid` 選出 DEK）、供密文可搜尋的 **HMAC blind index** |
 | **Data** | PostgreSQL 17、EF Core 10 + Npgsql、`citext` email、由 client 產生的 **UUIDv7** key、原生 PG **enum**、`jsonb` + **GIN**、**keyset** pagination、code‑first migration |
 | **可上線（Production‑ready）** | RFC 9457 ProblemDetails、FluentValidation、Serilog（compact JSON、header redaction）、OpenTelemetry traces/metrics、per‑IP rate limiting、health check、OpenAPI 3.1 + Scalar |
-| **品質** | **382 個測試案例**——xUnit v3 單元測試 + 針對真實 Postgres 的 **Testcontainers** 整合測試（每個 assembly 一個 container + Respawn）、coverage ratchet gate、GitHub Actions CI（CodeQL、Trivy、gitleaks、dependency‑review） |
+| **品質** | **381 個測試案例**——xUnit v3 單元測試 + 針對真實 Postgres 的 **Testcontainers** 整合測試（每個 assembly 一個 container + Respawn）、coverage ratchet gate、GitHub Actions CI（CodeQL、Trivy、gitleaks、dependency‑review） |
 
 **2026 供應鏈意識**內建其中：這個 repo 刻意避開了在 2025 年轉為商業授權或引發贊助爭議的套件——
 **MediatR**（→ 一個約 30 行手寫的 dispatcher）、**AutoMapper**（→ 扁平的手寫 DTO）、
@@ -137,7 +138,7 @@ app 會**快速失敗**——它絕不會用一個 placeholder key 對外服務�
 
 ```bash
 make build         # dotnet build -c Release
-make test          # all 382 test cases (integration tests need Docker)
+make test          # all 381 test cases (integration tests need Docker)
 make coverage      # collect coverage, merge a report, enforce the ratchet gate
 make migration name=AddSomething   # scaffold an EF migration
 make bundle        # produce the self-contained migration bundle for gated prod deploys
@@ -346,14 +347,14 @@ Postgres，讓重啟不會使未使用的信件連結／進行中的 passkey 流
 
 ## 🧪 測試與品質關卡
 
-**382 個測試案例**，形塑成一個金字塔：
+**381 個測試案例**，形塑成一個金字塔：
 
 | 專案 | 案例數 | 範圍 | Postgres？ |
 |---|---:|---|:-:|
 | `Domain.UnitTests` | 16 | entity / value‑object 不變式 | — |
 | `Application.UnitTests` | 104 | handler + validator（NSubstitute 只用在 port 邊界） | — |
-| `Infrastructure.UnitTests` | 141 | crypto、JWT、email 適配器 | — |
-| `Infrastructure.IntegrationTests` | 62 | services 針對**真實** Postgres | ✅ |
+| `Infrastructure.UnitTests` | 135 | crypto、JWT、email 適配器 | — |
+| `Infrastructure.IntegrationTests` | 67 | services 針對**真實** Postgres | ✅ |
 | `Api.IntegrationTests` | 59 | 透過 `WebApplicationFactory<Program>` 的全流程 HTTP E2E | ✅ |
 
 - 整合測試使用 **Testcontainers**（`postgres:17`）——**每個 assembly 一個 container**（`[assembly:

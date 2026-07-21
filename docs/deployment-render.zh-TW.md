@@ -52,8 +52,8 @@ Development 之外一律被禁止——它會把確認／重設 token 記進日�
 > ⚠️ **Render 免費層封鎖出站 SMTP 埠 25/465/587**（2025 年 9 月起，
 > [changelog](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports)）。
 > 這個封鎖是**黑洞**式的：連線根本到不了 SMTP 供應商、寄送要等到 SMTP 逾時才失敗，而且——因為
-> 寄信刻意採盡力而為語意——**註冊照樣回 200**。唯一的痕跡是 Render 日誌裡的 `Failed to send`
-> 錯誤。請改用供應商的**替代埠**（Resend `2587`、Brevo `2525`——STARTTLS 語意與 587 相同）；
+> 寄信刻意採盡力而為語意——**註冊照樣回 200**。痕跡是 Render 日誌裡重複出現的 `Failed to send`
+> 錯誤（outbox 帶退避重試，最後以 `Giving up on a … email after 5 attempts.` 收尾）。請改用供應商的**替代埠**（Resend `2587`、Brevo `2525`——STARTTLS 語意與 587 相同）；
 > blueprint 出廠就是這樣設定的。
 
 | | **Resend** | **Brevo** |
@@ -170,8 +170,8 @@ artifact（或本機 `make bundle`），在任一台 linux-x64 機器上執行�
    `Demo seed user already exists; skipping`，若訪客動過帳號（密碼／2FA／passkey）則顯示
    `Demo seed user reset to its known state`——seed 冪等且會自癒。
 6. **信件來回測試**——健康檢查涵蓋不到 SMTP，要另外驗證：用一個你自己的全新信箱註冊；
-   回應會**立即**回來（寄信由背景 dispatcher 送出、絕不在請求內同步寄），確認信應在數秒內
-   寄達。故障特徵（UI 上完全看不出來——寄信刻意採盡力而為語意）：Render 日誌出現
+   回應會**立即**回來（信件寫入持久化、靜態加密的 outbox，由背景 dispatcher 送出並帶退避重試
+   ——重啟不丟信），確認信應在數秒內寄達。故障特徵（UI 上完全看不出來——寄信刻意採盡力而為語意）：Render 日誌出現
    `Failed to send` 錯誤＝SMTP 出站／憑證壞了；沒有錯誤日誌但也沒收到信＝去 Resend/Brevo
    後台與垃圾郵件匣查。注意：用同一個信箱重複註冊**永遠不會**補寄（防列舉設計）——請改用
    註冊畫面上的「Resend confirmation email」按鈕（或登入頁的「Resend confirmation」入口）。

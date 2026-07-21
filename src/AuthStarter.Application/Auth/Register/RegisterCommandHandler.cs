@@ -12,8 +12,9 @@ namespace AuthStarter.Application.Auth.Register;
 /// </summary>
 /// <remarks>
 /// 註：此處等化的是<em>回應內容</em>。回應<em>時間</em>仍可能因「建立新帳號（雜湊+寫入）」與「信箱重複（提早失敗）」
-/// 而略有差異；此殘留風險由認證端點的限流緩解。寄信已<strong>佇列化</strong>（入列為 O(1)，實際送出在背景
-/// dispatcher）——「是否寄信」不再造成可量測的時間差，失敗也只記錄、不影響註冊結果。
+/// 而略有差異；此殘留風險由認證端點的限流緩解。寄信已改為<strong>持久化 outbox</strong>（請求路徑只做
+/// 一筆加密後的 INSERT、實際送出在背景 dispatcher），把「同步 SMTP」的秒級差異壓成毫秒級的入列成本——
+/// 差異縮小但未完全消除；失敗只記錄、不影響註冊結果。
 /// </remarks>
 internal sealed class RegisterCommandHandler(
     IIdentityService identityService,

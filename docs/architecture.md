@@ -71,7 +71,7 @@ pd_project/
 │  │  │                       ExpiredRefreshTokenCleanupService
 │  │  ├─ Persistence/         AppDbContext, AppDataSource, Configurations/, Converters/, Interceptors/,
 │  │  │                       ValueGeneration/, Migrations/, DesignTimeDbContextFactory
-│  │  ├─ Email/               IEmailTransport, AccountEmailSender, LoggingEmailTransport, SmtpEmailTransport, EmailOptions
+│  │  ├─ Email/               AccountEmailSender, IEmailTransport (Logging/Smtp), EmailSendThrottle, EmailOptions; persistent outbox (EmailOutbox, EmailOutboxProcessor, EmailDispatcherService → email_outbox table)
 │  │  └─ DependencyInjection.cs   (AddInfrastructure: data source, EF, crypto, identity, JWT, refresh, email)
 │  │
 │  ├─ AuthStarter.Api/

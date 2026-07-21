@@ -1,39 +1,51 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace AuthStarter.Infrastructure.Email;
 
 /// <summary>
-/// 背景寄信服務：從 <see cref="IEmailQueue"/> 逐封取出交給 <see cref="IEmailTransport"/> 送出。
-/// 單封失敗（網路、SMTP 拒收、認證）只記 Error（模板沿用 <c>Failed to send {Purpose} email.</c>，
-/// 排障文件不變）後繼續下一封——盡力而為語意從請求路徑搬到這裡，一次失敗不重試、不停止服務。
-/// 停機時由 host 取消 <c>stoppingToken</c>，佇列中未送出的信隨之丟棄（demo 樣板的既知取捨；
-/// 要保證投遞需改為持久化 outbox）。
+/// 背景寄信服務：驅動 <see cref="EmailOutboxProcessor"/> 的迴圈——入列訊號（<see cref="EmailOutboxSignal"/>）
+/// 一到立即處理，否則以固定節拍輪詢（撿起退避重試與其他 replica 留下的到期件）。每輪一個 DI scope
+/// （DbContext 為 scoped）。單輪整體失敗（如 DB 暫時不可用）記錄後照節拍重試，不讓服務停止；
+/// 個別信件的失敗／退避由 processor 處理。
 /// </summary>
 internal sealed class EmailDispatcherService(
-    IEmailQueue queue,
-    IEmailTransport transport,
+    IServiceScopeFactory scopeFactory,
+    EmailOutboxSignal signal,
     ILogger<EmailDispatcherService> logger) : BackgroundService
 {
+    // 輪詢節拍：無訊號時最久這麼久檢查一次到期的重試件。
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(15);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var email in queue.DequeueAllAsync(stoppingToken))
+        while (!stoppingToken.IsCancellationRequested)
         {
+            var processed = 0;
             try
             {
-                await transport.SendAsync(email.Message, stoppingToken);
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var processor = scope.ServiceProvider.GetRequiredService<EmailOutboxProcessor>();
+                processed = await processor.ProcessDueAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                throw; // 停機：讓 BackgroundService 正常結束
+                return; // 停機
             }
-#pragma warning disable CA1031 // 盡力而為：任何傳輸失敗都不得停止背景服務
+#pragma warning disable CA1031 // 整輪失敗（DB 斷線等）不得停止背景服務；記錄後照節拍重試
             catch (Exception exception)
 #pragma warning restore CA1031
             {
-                // 刻意不記錄任何 PII（收件信箱／連結／token 皆不入日誌），與全站原則一致。
-                logger.LogError(exception, "Failed to send {Purpose} email.", email.Purpose);
+                logger.LogError(exception, "Email outbox processing cycle failed; retrying on the next poll.");
             }
+
+            if (processed > 0)
+            {
+                continue; // 還有件在排隊的可能性高：立刻再跑一輪直到清空
+            }
+
+            await signal.WaitAsync(PollInterval, stoppingToken);
         }
     }
 }

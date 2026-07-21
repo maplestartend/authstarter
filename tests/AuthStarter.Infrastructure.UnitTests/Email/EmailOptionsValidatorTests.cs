@@ -116,21 +116,6 @@ public sealed class EmailOptionsValidatorTests
         Assert.True(Validator("Production").Validate(null, options).Failed);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(10_001)]
-    public void QueueCapacityOutOfRange_Fails(int capacity)
-    {
-        var options = new EmailOptions
-        {
-            Provider = EmailProvider.Smtp,
-            Smtp = new SmtpOptions { Host = "smtp.example.com" },
-            QueueCapacity = capacity,
-        };
-
-        Assert.True(Validator("Production").Validate(null, options).Failed);
-    }
-
     [Fact]
     public void Smtp_DefaultPortAndTimeout_Succeed()
     {

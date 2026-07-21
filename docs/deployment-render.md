@@ -54,7 +54,8 @@ outside Development — it would log confirmation/reset tokens). Fill the `Email
 > [changelog](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports)).
 > The block **black-holes** the connection: nothing ever reaches the SMTP provider, the send only fails
 > after the SMTP timeout, and — because sending is deliberately best-effort — **registration still
-> returns 200**. The only trace is a `Failed to send` error in the Render logs. Use the provider's
+> returns 200**. The trace is repeated `Failed to send` errors in the Render logs (the outbox retries
+> with backoff, ending in `Giving up on a … email after 5 attempts.`). Use the provider's
 > **alternate port** (Resend `2587`, Brevo `2525` — same STARTTLS semantics), which is what the
 > blueprint ships with.
 
@@ -175,8 +176,9 @@ Data Protection key ring both need the schema; `/health/ready` stays unhealthy u
    `Demo seed user already exists; skipping`, or `Demo seed user reset to its known state` when a
    visitor had changed the account (password / 2FA / passkeys) — the seed is idempotent and self-healing.
 6. **Email round-trip** — the health check can't cover SMTP, so test it explicitly: register with a
-   fresh address you own; the response comes back immediately (emails are sent by a background
-   dispatcher, never inline) and the confirmation email should arrive within seconds. Failure
+   fresh address you own; the response comes back immediately (emails are queued in a persistent,
+   encrypted-at-rest outbox and sent by a background dispatcher with retry — a restart never loses
+   them) and the confirmation email should arrive within seconds. Failure
    signature (invisible in the UI — sending is best-effort by design): a `Failed to send` error in
    the Render logs means the SMTP egress/credentials are broken; no error log but no mail means
    check the Resend/Brevo dashboard and the spam folder. Note that re-registering the same address

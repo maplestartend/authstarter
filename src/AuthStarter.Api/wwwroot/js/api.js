@@ -8,6 +8,9 @@
 //   human-readable message (validation errors flattened).
 // ─────────────────────────────────────────────────────────────────────────────
 
+// i18n.js imports nothing from api.js/app.js, so this import stays acyclic.
+import { t } from "./i18n.js";
+
 const BASE = "/api/v1";
 
 export class ApiError extends Error {
@@ -19,8 +22,11 @@ export class ApiError extends Error {
   }
 
   static messageFrom(status, problem) {
+    // Client-generated messages are localized here; server problem-details
+    // sentences stay English and are mapped at display time by
+    // translateServerMessage() in i18n.js.
     if (status === 429) {
-      return "Too many requests — the auth endpoints are rate limited. Wait a minute and try again.";
+      return t("api.rate-limited");
     }
     if (problem && typeof problem === "object") {
       // ValidationProblemDetails: { errors: { Field: ["msg", …] } }
@@ -31,7 +37,7 @@ export class ApiError extends Error {
       if (problem.detail) return problem.detail;
       if (problem.title) return problem.title;
     }
-    return `Request failed (HTTP ${status}).`;
+    return t("api.request-failed", { status });
   }
 }
 
@@ -60,7 +66,13 @@ export async function api(path, { method = "GET", body, token } = {}) {
     });
   } catch (error) {
     if (error.name === "TimeoutError" || error.name === "AbortError") {
-      throw new ApiError(0, { detail: "The request timed out — the free-tier server may be waking up. Please try again." });
+      throw new ApiError(0, { detail: t("api.timeout") });
+    }
+    // fetch rejects with a TypeError on network-layer failure (offline, DNS,
+    // server unreachable) — wrap it so the message is localized, not the
+    // browser's raw English "Failed to fetch".
+    if (error instanceof TypeError) {
+      throw new ApiError(0, { detail: t("api.network-error") });
     }
     throw error;
   }

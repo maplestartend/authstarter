@@ -37,17 +37,11 @@ public sealed class EmailOptions
     public SmtpOptions Smtp { get; set; } = new();
 
     /// <summary>
-    /// 同一收件信箱兩封信之間的最短間隔秒數（0 = 停用）。公開 demo 的反轟炸／反配額耗盡防線：
-    /// 冷卻內的寄送被<strong>靜默略過</strong>（端點照樣回中性成功，維持反列舉）。單機記憶體實作，
-    /// 多 replica 時各自計數（樣板的既知取捨）。
+    /// 同一收件信箱、同一用途兩封信之間的最短間隔秒數（0 = 停用）。公開 demo 的反轟炸／反配額耗盡
+    /// 防線：冷卻內的寄送被<strong>靜默略過</strong>（端點照樣回中性成功，維持反列舉）。單機記憶體
+    /// 實作，多 replica 時各自計數（樣板的既知取捨）。
     /// </summary>
     public int PerRecipientCooldownSeconds { get; set; } = 60;
-
-    /// <summary>
-    /// 背景寄信佇列的容量上限。佇列滿時新信被丟棄並記 Warning——寧可掉 demo 信，也不讓寄信
-    /// 阻塞請求或無限吃記憶體。
-    /// </summary>
-    public int QueueCapacity { get; set; } = 100;
 }
 
 /// <summary>SMTP 連線設定。</summary>

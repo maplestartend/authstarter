@@ -73,7 +73,6 @@ decrypted after a restart*). With it off (production), missing/invalid keys abor
 | `Email__Smtp__Password` | 🔒 | — | secret |
 | `Email__Smtp__TimeoutSeconds` | | `10` | range 1–300 — timeout for **each network operation** in the SMTP conversation (connect, each read/write; a send spans several round-trips, so the worst-case total is a small multiple). MailKit's own default is ~120s per operation — this cap keeps a black-holed SMTP egress from stalling the background dispatcher that long per email |
 | `Email__PerRecipientCooldownSeconds` | | `60` | range 0–3600 (`0` disables) — a second email of the **same purpose** (confirmation and reset are throttled independently) to the same recipient within the window is **silently skipped** (endpoints still return the neutral success, preserving anti-enumeration). Anti-mail-bombing / free-quota protection for public demos; in-memory, per instance |
-| `Email__QueueCapacity` | | `100` | range 1–10000 — bound of the background send queue (emails are sent by a hosted dispatcher, not inline in the request; a full queue drops the email with a Warning). The queue is in-memory: emails not yet sent are lost on shutdown (no persistent outbox) |
 | `App__PublicBaseUrl` | | `https://authstarter.local` (dev: `http://localhost:5080`) | required, absolute http/https URL |
 | `App__EmailConfirmationPath` | | `/confirm-email` | |
 | `App__PasswordResetPath` | | `/reset-password` | |
@@ -114,7 +113,7 @@ CORS credentials are intentionally **not** enabled (tokens travel in the `Author
 Startup aborts (rather than serving) when any of these is missing or invalid: the JWT signing key (absent / not
 base64 / < 32 bytes), the AES DEKs or the blind‑index key (absent / wrong length) or an `ActiveKeyId` not present in
 `Keys`, `Email:Provider=Smtp` with an empty host, **`Email:Provider=Logging` outside Development**, an invalid
-`App:PublicBaseUrl`, an out‑of‑range SMTP port / SMTP timeout / email cooldown / email queue capacity / token lifetime / rate‑limit value, `RefreshTokenCleanup:Interval ≤ 0` while
+`App:PublicBaseUrl`, an out‑of‑range SMTP port / SMTP timeout / email cooldown / token lifetime / rate‑limit value, `RefreshTokenCleanup:Interval ≤ 0` while
 enabled, an enabled `Demo:SeedUser` with a blank email/password (or a password the Identity policy rejects),
 or an invalid CORS origin / proxy IP / CIDR / OTLP endpoint.
 

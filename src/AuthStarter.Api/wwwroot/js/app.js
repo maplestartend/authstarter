@@ -9,6 +9,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { api, ApiError } from "./api.js";
+import { t, translateServerMessage, currentLang, setLang, applyTranslations } from "./i18n.js";
 import {
   parseCreationOptions,
   parseRequestOptions,
@@ -82,7 +83,7 @@ async function authedApi(path, options = {}) {
         // the session cannot recover — sign out instead of leaving a dashboard
         // where every button fails with a cryptic refresh-token error.
         if (refreshError instanceof ApiError && (refreshError.status === 401 || refreshError.status === 400)) {
-          forceSignOut("Your session has expired — please sign in again.");
+          forceSignOut(t("session.expired"));
         }
         throw refreshError;
       }
@@ -223,17 +224,26 @@ function showFormError(formId, error, msgEl) {
   if (firstInvalid) {
     firstInvalid.focus();
   } else {
-    showMsg(msgEl, error.message);
+    showMsg(msgEl, translateServerMessage(error.message));
   }
 }
 
 function truncateToken(token) {
   if (!token) return "…";
-  return token.length <= 28 ? token : `${token.slice(0, 20)}…${token.slice(-6)} (${token.length} chars)`;
+  return token.length <= 28
+    ? token
+    : `${token.slice(0, 20)}…${token.slice(-6)} ${t("token.length", { count: token.length })}`;
 }
 
 function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : "—";
+  return value ? new Date(value).toLocaleString(currentLang() === "zh-TW" ? "zh-TW" : "en-US") : "—";
+}
+
+/** Display label for an API note-category enum value; unknown values pass through. */
+function categoryLabel(category) {
+  const key = `category.${category}`;
+  const label = t(key);
+  return label === key ? category : label;
 }
 
 // ── View switching ───────────────────────────────────────────────────────────
@@ -296,6 +306,16 @@ function setSessionChip(email) {
   $("session-chip-text").textContent = email ?? "";
 }
 
+// ── Language toggle ──────────────────────────────────────────────────────────
+
+$("btn-lang-toggle").addEventListener("click", () => {
+  setLang(currentLang() === "zh-TW" ? "en" : "zh-TW");
+  // Static chrome (and every element whose data-i18n key we keep in sync)
+  // re-translates immediately; content already rendered by JS keeps its
+  // language until the next render — see the i18n.js header note.
+  applyTranslations();
+});
+
 // ── Sign in (email + password, first stage) ─────────────────────────────────
 
 $("form-signin").addEventListener("submit", async (event) => {
@@ -320,7 +340,7 @@ $("form-signin").addEventListener("submit", async (event) => {
         await enterDashboard();
       }
     } catch (error) {
-      showMsg(msg, error.message);
+      showMsg(msg, translateServerMessage(error.message));
     }
   });
 });
@@ -345,7 +365,7 @@ $("form-2fa").addEventListener("submit", async (event) => {
   const msg = $("tfa-msg");
   hideMsg(msg);
   if (!mfaChallenge) {
-    showMsg(msg, "The two-factor challenge has expired — please sign in again.");
+    showMsg(msg, t("tfa.challenge-expired"));
     return;
   }
   await withBusy(submitButtonOf(event.target), async () => {
@@ -362,7 +382,7 @@ $("form-2fa").addEventListener("submit", async (event) => {
       applyTokens(tokens);
       await enterDashboard();
     } catch (error) {
-      showMsg(msg, error.message);
+      showMsg(msg, translateServerMessage(error.message));
     }
   });
 });
@@ -405,7 +425,7 @@ function tickMfaCountdown() {
     $("tfa-expires").textContent = "00:00";
     // Keep mfaChallenge and the submit button alive: if the token really is
     // expired the server answers with its own error; a skewed clock doesn't.
-    showMsg($("tfa-msg"), "The challenge looks expired — if your code is rejected, cancel and sign in again.");
+    showMsg($("tfa-msg"), t("tfa.challenge-looks-expired"));
     return;
   }
   const totalSeconds = Math.floor(remainingMs / 1000);
@@ -418,9 +438,10 @@ function tickMfaCountdown() {
 // mobile keyboard along with the checkbox, or phones only offer digits.
 $("tfa-recovery").addEventListener("change", (event) => {
   const isRecovery = event.target.checked;
-  $("tfa-code-label").textContent = isRecovery
-    ? "Recovery code (like XXXXX-XXXXX)"
-    : "6-digit authenticator code";
+  const label = $("tfa-code-label");
+  // Keep the data-i18n key in sync so a language switch re-renders the right label.
+  label.dataset.i18n = isRecovery ? "tfa.label-recovery" : "tfa.label-code";
+  label.textContent = t(label.dataset.i18n);
   const code = $("tfa-code");
   code.inputMode = isRecovery ? "text" : "numeric";
   code.value = "";
@@ -445,7 +466,7 @@ $("form-register").addEventListener("submit", async (event) => {
       const done = $("reg-done-msg");
       done.textContent = "";
       requestAnimationFrame(() => {
-        done.textContent = response.message;
+        done.textContent = translateServerMessage(response.message);
       });
       // The form (and the focused submit button) just disappeared — anchor
       // keyboard/screen-reader users on the outcome.
@@ -470,9 +491,9 @@ $("btn-resend-confirmation").addEventListener("click", async () => {
         method: "POST",
         body: { email: $("reg-email").value.trim() },
       });
-      showMsg(msg, response.message, true);
+      showMsg(msg, translateServerMessage(response.message), true);
     } catch (error) {
-      showMsg(msg, error.message);
+      showMsg(msg, translateServerMessage(error.message));
     }
   });
   // Disabling the focused button drops focus to <body>; restore it so keyboard
@@ -493,7 +514,7 @@ $("form-forgot").addEventListener("submit", async (event) => {
         method: "POST",
         body: { email: $("forgot-email").value.trim() },
       });
-      showMsg($("forgot-done"), response.message, true);
+      showMsg($("forgot-done"), translateServerMessage(response.message), true);
     } catch (error) {
       showFormError("form-forgot", error, msg);
     }
@@ -513,7 +534,7 @@ $("form-resend-standalone").addEventListener("submit", async (event) => {
         method: "POST",
         body: { email: $("resend-email").value.trim() },
       });
-      showMsg($("resend-standalone-done"), response.message, true);
+      showMsg($("resend-standalone-done"), translateServerMessage(response.message), true);
     } catch (error) {
       showFormError("form-resend-standalone", error, msg);
     }
@@ -528,19 +549,22 @@ async function handleConfirmEmailLanding() {
   const userId = params.get("userId");
   const token = params.get("token");
   const msg = $("confirm-msg");
+  // The outcome replaces the static "confirming…" text — drop the data-i18n key
+  // so a later language switch doesn't revert the element to that text.
+  delete msg.dataset.i18n;
   if (!userId || !token) {
     msg.classList.remove("is-info");
-    msg.textContent = "This confirmation link is incomplete — please use the link from the email.";
+    msg.textContent = t("confirm.link-incomplete");
     return;
   }
   try {
     const response = await api("/auth/confirm-email", { method: "POST", body: { userId, token } });
     msg.classList.remove("is-info");
     msg.classList.add("is-ok");
-    msg.textContent = response.message;
+    msg.textContent = translateServerMessage(response.message);
   } catch (error) {
     msg.classList.remove("is-info");
-    msg.textContent = error.message;
+    msg.textContent = translateServerMessage(error.message);
   }
 }
 
@@ -570,7 +594,7 @@ function handleResetPasswordLanding() {
         const done = $("reset-done-msg");
         done.textContent = "";
         requestAnimationFrame(() => {
-          done.textContent = response.message;
+          done.textContent = translateServerMessage(response.message);
         });
         focusEl(done);
       } catch (error) {
@@ -579,7 +603,7 @@ function handleResetPasswordLanding() {
     });
   });
   if (!valid) {
-    showMsg(msg, "This reset link is incomplete — please use the link from the email.");
+    showMsg(msg, t("reset.link-incomplete"));
     $("reset-password").disabled = true;
     submitButtonOf($("form-reset")).disabled = true;
   }
@@ -605,9 +629,9 @@ $("btn-passkey-login").addEventListener("click", async () => {
       await enterDashboard();
     } catch (error) {
       if (error.name === "NotAllowedError") {
-        showMsg(msg, "The passkey prompt was cancelled or timed out.");
+        showMsg(msg, t("passkey.prompt-cancelled"));
       } else {
-        showMsg(msg, error.message);
+        showMsg(msg, translateServerMessage(error.message));
       }
     }
   });
@@ -627,8 +651,8 @@ async function enterDashboard({ focusHeading = true } = {}) {
   } catch (error) {
     // Could not even load the profile (e.g. refresh token expired) — back to sign-in.
     forceSignOut(error instanceof ApiError && error.status === 401
-      ? "Your session has expired — please sign in again."
-      : error.message);
+      ? t("session.expired")
+      : translateServerMessage(error.message));
   }
 }
 
@@ -636,8 +660,8 @@ function renderProfile(profile) {
   $("dash-email").textContent = profile.email;
   setSessionChip(profile.email);
   $("profile-email").textContent = profile.email;
-  $("profile-confirmed").textContent = profile.emailConfirmed ? "Yes" : "No";
-  $("profile-2fa").textContent = profile.twoFactorEnabled ? "Enabled" : "Off";
+  $("profile-confirmed").textContent = profile.emailConfirmed ? t("common.yes") : t("common.no");
+  $("profile-2fa").textContent = profile.twoFactorEnabled ? t("common.enabled") : t("common.off");
   $("profile-roles").textContent = profile.roles?.length ? profile.roles.join(", ") : "—";
   $("profile-created").textContent = formatDate(profile.createdAt);
 }
@@ -668,7 +692,7 @@ function tickCountdown() {
   if (!session) return;
   const remainingMs = new Date(session.accessTokenExpiresAt).getTime() - Date.now();
   if (remainingMs <= 0) {
-    el.textContent = "expired — press “Refresh tokens”";
+    el.textContent = t("session.expired-press-refresh");
     el.classList.add("is-expired");
     return;
   }
@@ -686,9 +710,9 @@ $("btn-refresh").addEventListener("click", async () => {
     try {
       await refreshTokens();
       renderTokens();
-      showMsg(msg, "Tokens refreshed — note the refresh token changed: it was rotated and the old one revoked.", true);
+      showMsg(msg, t("session.refreshed"), true);
     } catch (error) {
-      showMsg(msg, error.message);
+      showMsg(msg, translateServerMessage(error.message));
     }
   });
 });
@@ -703,7 +727,7 @@ $("btn-signout").addEventListener("click", async () => {
     } catch {
       // Ignore — local sign-out proceeds regardless.
     }
-    forceSignOut("You have been signed out.", true);
+    forceSignOut(t("signin.signed-out"), true);
   });
 });
 
@@ -737,7 +761,8 @@ function resetDashboard() {
   notesCursor = null;
   $("btn-notes-more").hidden = true;
   const noteEmpty = $("note-empty");
-  noteEmpty.textContent = "Loading…";
+  noteEmpty.dataset.i18n = "common.loading";
+  noteEmpty.textContent = t("common.loading");
   noteEmpty.hidden = false;
   $("note-detail").hidden = true;
   $("note-detail-title").textContent = "";
@@ -745,7 +770,8 @@ function resetDashboard() {
   $("note-detail-content").textContent = "";
   $("passkey-list").replaceChildren();
   const passkeyEmpty = $("passkey-empty");
-  passkeyEmpty.textContent = "Loading…";
+  passkeyEmpty.dataset.i18n = "common.loading";
+  passkeyEmpty.textContent = t("common.loading");
   passkeyEmpty.hidden = false;
 }
 
@@ -766,19 +792,22 @@ async function loadTwoFactorStatus() {
   try {
     renderTwoFactorStatus(await authedApi("/auth/2fa/status"));
   } catch (error) {
-    showMsg($("tfa-card-msg"), error.message);
+    showMsg($("tfa-card-msg"), translateServerMessage(error.message));
   }
 }
 
 function renderTwoFactorStatus(status) {
   const badge = $("tfa-status-badge");
-  badge.textContent = status.isEnabled ? "enabled" : "off";
+  badge.textContent = status.isEnabled ? t("tfa.badge-enabled") : t("tfa.badge-off");
   badge.classList.toggle("is-on", status.isEnabled);
-  $("tfa-recovery-left").textContent =
-    status.isEnabled ? `· ${status.remainingRecoveryCodes} recovery codes left` : "";
+  $("tfa-recovery-left").textContent = status.isEnabled
+    ? (status.remainingRecoveryCodes === 1
+        ? t("tfa.recovery-left-one")
+        : t("tfa.recovery-left-other", { count: status.remainingRecoveryCodes }))
+    : "";
   $("tfa-enroll-start").hidden = status.isEnabled;
   $("form-tfa-disable").hidden = !status.isEnabled;
-  $("profile-2fa").textContent = status.isEnabled ? "Enabled" : "Off";
+  $("profile-2fa").textContent = status.isEnabled ? t("common.enabled") : t("common.off");
   if (!status.isEnabled) {
     $("tfa-recovery-codes").hidden = true;
     hideEnrollmentPanel();
@@ -807,7 +836,7 @@ $("btn-tfa-enroll").addEventListener("click", async () => {
       $("tfa-enroll-confirm").hidden = false;
       $("tfa-confirm-code").focus();
     } catch (error) {
-      showMsg(msg, error.message);
+      showMsg(msg, translateServerMessage(error.message));
     }
   });
 });
@@ -841,7 +870,7 @@ $("form-tfa-confirm").addEventListener("submit", async (event) => {
       // the screen-reader reading cursor) on the "save these codes" message.
       focusEl($("tfa-recovery-heading"));
     } catch (error) {
-      showMsg(msg, error.message);
+      showMsg(msg, translateServerMessage(error.message));
     }
   });
 });
@@ -858,9 +887,9 @@ $("form-tfa-disable").addEventListener("submit", async (event) => {
       });
       $("tfa-disable-code").value = "";
       renderTwoFactorStatus({ isEnabled: false, remainingRecoveryCodes: 0 });
-      showMsg(msg, response.message, true);
+      showMsg(msg, translateServerMessage(response.message), true);
     } catch (error) {
-      showMsg(msg, error.message);
+      showMsg(msg, translateServerMessage(error.message));
     }
   });
 });
@@ -869,51 +898,55 @@ $("form-tfa-disable").addEventListener("submit", async (event) => {
 
 async function loadPasskeys() {
   if (!webauthnSupported()) {
-    showMsg($("passkey-msg"), "This browser does not support WebAuthn — passkey registration is unavailable.");
+    showMsg($("passkey-msg"), t("passkey.webauthn-unsupported-register"));
     return;
   }
   try {
     const response = await authedApi("/auth/passkeys");
     renderPasskeys(response.passkeys);
   } catch (error) {
-    showMsg($("passkey-msg"), error.message);
+    showMsg($("passkey-msg"), translateServerMessage(error.message));
   }
 }
 
 function renderPasskeys(passkeys) {
   const list = $("passkey-list");
   const empty = $("passkey-empty");
-  empty.textContent = "No passkeys yet — register one below, then sign out and try “Sign in with a passkey”.";
+  // Keep the data-i18n key in sync so a language switch re-renders this text.
+  empty.dataset.i18n = "passkey.empty";
+  empty.textContent = t("passkey.empty");
   empty.hidden = passkeys.length > 0;
   list.replaceChildren(...passkeys.map((passkey) => {
     const item = document.createElement("li");
 
     const main = document.createElement("span");
     main.className = "item-main";
-    const displayName = passkey.name || "(unnamed passkey)";
+    const displayName = passkey.name || t("passkey.unnamed");
     main.textContent = displayName;
     const sub = document.createElement("span");
     sub.className = "item-sub";
+    // " · "-joined metadata fragments (not a composed sentence).
     sub.textContent =
-      `added ${formatDate(passkey.createdAt)}${passkey.isBackedUp ? " · synced/backed up" : ""}`;
+      t("passkey.added", { date: formatDate(passkey.createdAt) })
+      + (passkey.isBackedUp ? ` · ${t("passkey.synced")}` : "");
     main.append(sub);
 
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "btn btn-danger btn-small";
-    remove.textContent = "Remove";
-    remove.setAttribute("aria-label", `Remove passkey ${displayName}`);
+    remove.textContent = t("common.remove");
+    remove.setAttribute("aria-label", t("passkey.remove-aria", { name: displayName }));
     remove.addEventListener("click", async () => {
       // Two-step confirm: deleting a passkey removes a way to sign in, so a
       // single mis-click shouldn't be enough. The armed state reverts after 4 s.
       if (remove.dataset.confirm !== "armed") {
         remove.dataset.confirm = "armed";
-        remove.textContent = "Confirm remove";
+        remove.textContent = t("passkey.confirm-remove");
         remove.classList.add("is-armed");
         setTimeout(() => {
           if (!remove.isConnected) return;
           remove.dataset.confirm = "";
-          remove.textContent = "Remove";
+          remove.textContent = t("common.remove");
           remove.classList.remove("is-armed");
         }, 4000);
         return;
@@ -923,11 +956,11 @@ function renderPasskeys(passkeys) {
         try {
           await authedApi(`/auth/passkeys/${encodeURIComponent(passkey.credentialId)}`, { method: "DELETE" });
           await loadPasskeys();
-          showMsg($("passkey-msg"), `Passkey ${displayName} removed.`, true);
+          showMsg($("passkey-msg"), t("passkey.removed", { name: displayName }), true);
           // The clicked button was destroyed with the list row — reanchor focus.
           focusEl($("passkey-msg"));
         } catch (error) {
-          showMsg($("passkey-msg"), error.message);
+          showMsg($("passkey-msg"), translateServerMessage(error.message));
         }
       });
     });
@@ -942,7 +975,7 @@ $("form-passkey-register").addEventListener("submit", async (event) => {
   const msg = $("passkey-msg");
   hideMsg(msg);
   if (!webauthnSupported()) {
-    showMsg(msg, "This browser does not support WebAuthn.");
+    showMsg(msg, t("passkey.webauthn-unsupported"));
     return;
   }
   await withBusy(submitButtonOf(event.target), async () => {
@@ -957,14 +990,15 @@ $("form-passkey-register").addEventListener("submit", async (event) => {
       });
       $("passkey-name").value = "";
       await loadPasskeys();
-      showMsg(msg, `${response.message} Sign out and try “Sign in with a passkey”.`, true);
+      // Two complete sentences joined with a space — each stays a whole unit.
+      showMsg(msg, `${translateServerMessage(response.message)} ${t("passkey.registered-next")}`, true);
     } catch (error) {
       if (error.name === "NotAllowedError") {
-        showMsg(msg, "The passkey prompt was cancelled or timed out.");
+        showMsg(msg, t("passkey.prompt-cancelled"));
       } else if (error.name === "InvalidStateError") {
-        showMsg(msg, "This authenticator already has a passkey for this account.");
+        showMsg(msg, t("passkey.already-registered"));
       } else {
-        showMsg(msg, error.message);
+        showMsg(msg, translateServerMessage(error.message));
       }
     }
   });
@@ -984,7 +1018,7 @@ async function loadNotes() {
     $("btn-notes-more").hidden = !notesCursor;
   } catch (error) {
     $("note-empty").hidden = true;
-    showMsg($("note-msg"), error.message);
+    showMsg($("note-msg"), translateServerMessage(error.message));
   }
 }
 
@@ -1003,7 +1037,7 @@ function noteListItem(note) {
   const sub = document.createElement("span");
   sub.className = "item-sub";
   const tags = note.tags?.length ? ` · ${note.tags.join(", ")}` : "";
-  sub.textContent = `${note.category} · ${formatDate(note.createdAt)}${tags}`;
+  sub.textContent = `${categoryLabel(note.category)} · ${formatDate(note.createdAt)}${tags}`;
 
   const main = document.createElement("span");
   main.className = "item-main";
@@ -1015,7 +1049,9 @@ function noteListItem(note) {
 function renderNotes(notes) {
   const list = $("note-list");
   const empty = $("note-empty");
-  empty.textContent = "No notes yet — create your first one on the left.";
+  // Keep the data-i18n key in sync so a language switch re-renders this text.
+  empty.dataset.i18n = "notes.empty";
+  empty.textContent = t("notes.empty");
   empty.hidden = notes.length > 0;
   list.replaceChildren(...notes.map(noteListItem));
 }
@@ -1029,7 +1065,7 @@ $("btn-notes-more").addEventListener("click", async () => {
       $("note-list").append(...page.items.map(noteListItem));
       $("btn-notes-more").hidden = !notesCursor;
     } catch (error) {
-      showMsg($("note-msg"), error.message);
+      showMsg($("note-msg"), translateServerMessage(error.message));
     }
   });
 });
@@ -1038,8 +1074,9 @@ async function openNote(id) {
   try {
     const note = await authedApi(`/notes/${id}`);
     $("note-detail-title").textContent = note.title;
+    // " · "-joined metadata fragments (not a composed sentence).
     $("note-detail-meta").textContent =
-      `${note.category} · created ${formatDate(note.createdAt)}` +
+      `${categoryLabel(note.category)} · ${t("notes.created", { date: formatDate(note.createdAt) })}` +
       `${note.tags?.length ? ` · ${note.tags.join(", ")}` : ""}`;
     $("note-detail-content").textContent = note.content; // decrypted server-side for the verified owner
     $("note-detail").hidden = false;
@@ -1049,7 +1086,7 @@ async function openNote(id) {
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     $("note-detail").scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
   } catch (error) {
-    showMsg($("note-msg"), error.message);
+    showMsg($("note-msg"), translateServerMessage(error.message));
   }
 }
 
@@ -1077,7 +1114,7 @@ $("form-note-create").addEventListener("submit", async (event) => {
       // THEN show the success message — the old order let openNote's cleanup
       // hide the message after a few hundred milliseconds.
       await Promise.all([loadNotes(), openNote(created.id)]);
-      showMsg(msg, "Note created — its content was AES-256-GCM-encrypted before it touched the database.", true);
+      showMsg(msg, t("notes.created-msg"), true);
     } catch (error) {
       showFormError("form-note-create", error, msg);
     }
@@ -1088,10 +1125,16 @@ $("form-note-create").addEventListener("submit", async (event) => {
 
 function init() {
   loadSession();
+  // Localize the static chrome before any view becomes visible (the English
+  // defaults baked into index.html covered the first paint).
+  applyTranslations();
 
   if (!webauthnSupported()) {
     $("btn-passkey-login").disabled = true;
-    $("passkey-login-hint").textContent = "This browser does not support WebAuthn passkeys.";
+    const hint = $("passkey-login-hint");
+    // Swap the data-i18n key too, so a language switch keeps this state.
+    hint.dataset.i18n = "passkey.webauthn-unsupported-hint";
+    hint.textContent = t("passkey.webauthn-unsupported-hint");
   }
 
   const path = location.pathname.replace(/\/+$/, "") || "/";

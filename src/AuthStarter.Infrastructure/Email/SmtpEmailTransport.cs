@@ -12,8 +12,8 @@ namespace AuthStarter.Infrastructure.Email;
 /// </summary>
 /// <remarks>
 /// MailKit 為 MIT 授權、社群公認的 .NET 郵件函式庫（BCL 的 <c>System.Net.Mail.SmtpClient</c> 已被官方標示為
-/// 不建議用於新開發）。寄信已佇列化（<see cref="ChannelEmailQueue"/> + <see cref="EmailDispatcherService"/>）；
-/// 佇列為記憶體內、無重試，若要保證投遞需再演進為持久化 outbox。
+/// 不建議用於新開發）。寄信經持久化 outbox（<see cref="EmailOutbox"/> + <see cref="EmailOutboxProcessor"/>）
+/// 在背景送出，失敗依退避重試、重啟不丟信。
 /// </remarks>
 internal sealed class SmtpEmailTransport(IOptions<EmailOptions> options) : IEmailTransport
 {

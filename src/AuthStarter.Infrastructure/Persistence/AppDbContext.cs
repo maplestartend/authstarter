@@ -32,6 +32,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     /// <summary>Data Protection key ring 的持久化儲存表（僅在 PersistKeysToDatabase=true 時實際被讀寫）。</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
+    /// <summary>持久化寄信 outbox（Infrastructure 內部實作細節，內文為 AES-GCM 密文）。</summary>
+    internal DbSet<Email.EmailOutboxMessage> EmailOutbox => Set<Email.EmailOutboxMessage>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
