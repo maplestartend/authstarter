@@ -41,7 +41,25 @@ dotnet_style_qualification_for_property = false:warning
 # build time — build-time IDE0005 would require GenerateDocumentationFile=true everywhere.
 dotnet_diagnostic.IDE0005.severity = suggestion
 
-# Naming: private fields -> _camelCase
+# Naming: constant-like private fields (static readonly / const) -> PascalCase — the
+# codebase-wide convention for error singletons, TimeSpans, neutral MessageResponse
+# instances. Everything else private (instance fields AND mutable statics, e.g. a lazy
+# cache) -> _camelCase; the underscore marks state that can change. More-specific rules
+# win automatically, so the two constant-like rules take precedence over the general one.
+dotnet_naming_rule.private_static_readonly_pascal.severity = warning
+dotnet_naming_rule.private_static_readonly_pascal.symbols = private_static_readonly_fields
+dotnet_naming_rule.private_static_readonly_pascal.style = pascal_case_fields
+dotnet_naming_symbols.private_static_readonly_fields.applicable_kinds = field
+dotnet_naming_symbols.private_static_readonly_fields.applicable_accessibilities = private
+dotnet_naming_symbols.private_static_readonly_fields.required_modifiers = static, readonly
+dotnet_naming_rule.private_const_pascal.severity = warning
+dotnet_naming_rule.private_const_pascal.symbols = private_const_fields
+dotnet_naming_rule.private_const_pascal.style = pascal_case_fields
+dotnet_naming_symbols.private_const_fields.applicable_kinds = field
+dotnet_naming_symbols.private_const_fields.applicable_accessibilities = private
+dotnet_naming_symbols.private_const_fields.required_modifiers = const
+dotnet_naming_style.pascal_case_fields.capitalization = pascal_case
+
 dotnet_naming_rule.private_fields_underscore.severity = warning
 dotnet_naming_rule.private_fields_underscore.symbols = private_fields
 dotnet_naming_rule.private_fields_underscore.style = underscore_prefix
